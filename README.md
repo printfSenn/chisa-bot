@@ -45,7 +45,7 @@ AI_PROVIDER=mistral
 AI_API_KEY=
 AI_BASE_URL=https://api.mistral.ai/v1
 AI_MODEL=mistral-small-latest
-AI_MAX_TOKENS=300
+AI_MAX_TOKENS=800
 ```
 
 `AI_BASE_URL` must expose a `/chat/completions` endpoint. For Groq, for example, use `https://api.groq.com/openai/v1` and a Groq-supported model. Existing deployments using `MISTRAL_API_KEY` continue to work without changes; OpenAI-style `sk-...` values in that legacy variable are detected as OpenAI-compatible credentials. For any other provider, set `AI_PROVIDER`, `AI_BASE_URL`, and `AI_MODEL` explicitly.

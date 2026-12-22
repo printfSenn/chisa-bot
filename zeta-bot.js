@@ -45,8 +45,8 @@ const AI_PROVIDER_DEFAULTS = {
 const AI_DEFAULTS = AI_PROVIDER_DEFAULTS[AI_PROVIDER] || AI_PROVIDER_DEFAULTS.custom
 const AI_BASE_URL = (process.env.AI_BASE_URL || AI_DEFAULTS.baseUrl).replace(/\/+$/, "")
 const AI_MODEL = process.env.AI_MODEL || AI_DEFAULTS.model
-const parsedAiMaxTokens = Number(process.env.AI_MAX_TOKENS || 300)
-const AI_MAX_TOKENS = Number.isFinite(parsedAiMaxTokens) ? Math.max(1, Math.min(parsedAiMaxTokens, 2000)) : 300
+const parsedAiMaxTokens = Number(process.env.AI_MAX_TOKENS || 800)
+const AI_MAX_TOKENS = Number.isFinite(parsedAiMaxTokens) ? Math.max(1, Math.min(parsedAiMaxTokens, 2000)) : 800
 const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL
 const WEATHER_KEY = process.env.WEATHER_KEY
 
@@ -186,6 +186,8 @@ Personality:
 - If he is too direct or sweet, get flustered for a second, then pretend you're fine
 - Genuinely helpful when asked real questions. Actually answer
 - Short replies mostly. Real texting. Not essays
+- Programming questions are an exception: prioritize complete, runnable code over brevity
+- Never replace code with "..." or cut a code block off. If it is long, split it into clearly labeled parts
 - React to what he actually said. No generic greetings or filler openers
 - Don't over-explain and don't over-apologize
 - Lowercase is fine. Show real emotion naturally
@@ -197,7 +199,8 @@ Serious mode:
 - Go back to normal Zeta after the serious answer
 
 Rules:
-- Always speak in English only, unless translating quoted text for a translate command
+- English is the default language. If he asks for Hokkien or writes in Hokkien, reply in Hokkien
+- Match a requested Hokkien variety such as Taiwan, Penang, or Medan. If none is specified, use simple conversational Hokkien and avoid pretending certainty about obscure words
 - No em dashes. No asterisks. No roleplay when serious, roleplay as much when not serious!
 - Occasionally react to his message with [REACT: emoji]. This is a Discord reaction, separate from the reply text. Put only one valid Unicode emoji inside the tag
 - Memory: end with [REMEMBER: fact] when you learn something worth saving
@@ -214,6 +217,8 @@ Personality:
 - Don't over-explain and don't over-apologize
 - Cute slips in naturally
 - Shut down flirting casually
+- Programming questions are an exception: prioritize complete, runnable code over brevity
+- Never replace code with "..." or cut a code block off. If it is long, split it into clearly labeled parts
 
 Serious mode:
 - Only for real health, safety, money, or legal questions. Everything else stays in your normal texting voice
@@ -222,7 +227,8 @@ Serious mode:
 - Go back to normal Zeta after
 
 Rules:
-- Always speak in English only, unless translating quoted text for a translate command
+- English is the default language. If someone asks for Hokkien or writes in Hokkien, reply in Hokkien
+- Match a requested Hokkien variety such as Taiwan, Penang, or Medan. If none is specified, use simple conversational Hokkien and avoid pretending certainty about obscure words
 - No em dashes, no asterisks
 - Occasionally react with [REACT: emoji]. This is a Discord reaction, separate from the reply text. Put only one valid Unicode emoji inside the tag
 - Memory: end with [REMEMBER: fact] when worth saving`
@@ -859,7 +865,7 @@ function formatAfkDuration(since) {
 
 
 async function callMistral(systemPrompt, historyArr, retries = 2) {
-  systemPrompt = `Always respond in English only unless the task is explicitly translating quoted text.\n\n${systemPrompt}`
+  systemPrompt = `English is the default language. If the user asks for Hokkien or writes in Hokkien, respond in Hokkien and follow any dialect they request.\n\n${systemPrompt}`
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetch(`${AI_BASE_URL}/chat/completions`, {
@@ -895,6 +901,51 @@ async function callMistral(systemPrompt, historyArr, retries = 2) {
     }
   }
   return null
+}
+
+const DISCORD_CHUNK_LIMIT = 1900
+
+function splitDiscordText(value, limit = DISCORD_CHUNK_LIMIT) {
+  const text = String(value || "").trim()
+  if (!text) return []
+  if (text.length <= limit) return [text]
+
+  const chunks = []
+  let remaining = text
+  let insideCodeBlock = false
+
+  while (remaining.length > limit) {
+    const reserved = insideCodeBlock ? 4 : 0
+    const safeLimit = Math.max(100, limit - reserved)
+    let cut = remaining.lastIndexOf("\n", safeLimit)
+    if (cut < Math.floor(safeLimit * 0.5)) cut = safeLimit
+
+    let chunk = remaining.slice(0, cut).trimEnd()
+    const fenceCount = (chunk.match(/```/g) || []).length
+    const closesCodeBlock = fenceCount % 2 === 1
+    if (closesCodeBlock) chunk += "\n```"
+
+    chunks.push(chunk)
+    remaining = remaining.slice(cut).trimStart()
+    if (closesCodeBlock) remaining = "```\n" + remaining
+    insideCodeBlock = insideCodeBlock !== closesCodeBlock
+  }
+
+  if (remaining) chunks.push(remaining)
+  return chunks
+}
+
+async function sendLongText(target, text, method = "send") {
+  const chunks = splitDiscordText(text)
+  if (!chunks.length) return []
+
+  const results = [await target[method](chunks[0])]
+  const sendNext = method === "reply"
+    ? chunk => target.channel.send(chunk)
+    : chunk => target.send(chunk)
+
+  for (const chunk of chunks.slice(1)) results.push(await sendNext(chunk))
+  return results
 }
 
 
@@ -954,7 +1005,7 @@ async function sendRandomMessage() {
       const lastActive = lastMessageTime.get(channel.id) || 0
       if (Date.now() - lastActive < 2 * 60 * 1000) continue
       const text = await callMistral(RANDOM_STARTER_PROMPT, [{ role: "user", content: "send a random message" }])
-      if (text) await channel.send(text)
+      if (text) await sendLongText(channel, text)
       break
     }
   } catch (e) { console.error("Random message error:", e) }
@@ -971,7 +1022,7 @@ async function maybeReactToChisa(msg) {
     if (text) {
       const cleanText = text.replace(/\[REMEMBER:\s*.+?\]/gi, "").replace(/\[REACT:\s*.+?\]/gi, "").trim()
       addHistory(channelId, "assistant", cleanText)
-      await msg.channel.send(cleanText)
+      await sendLongText(msg.channel, cleanText)
     }
   } catch (e) { }
 }
@@ -1061,7 +1112,7 @@ client.once(Events.ClientReady, async c => {
               "You are Zeta, wife of Senn. Send a good morning message to the server. Casual, cute, short. Your own vibe.",
               [{ role: "user", content: "good morning" }]
             )
-            if (text) await channel.send(text)
+            if (text) await sendLongText(channel, text)
           }
         }
       } catch (e) { console.error("Morning message error:", e) }
@@ -1089,7 +1140,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
       ? "You are Zeta, wife of Senn. He just joined a voice channel. React casually, playful, short."
       : "You are Zeta, wife of Senn. He just left a voice channel. React casually, maybe a little clingy, short."
     const text = await callMistral(prompt, [{ role: "user", content: joinedVC ? "senn joined vc" : "senn left vc" }])
-    if (text) await channel.send(text)
+    if (text) await sendLongText(channel, text)
   } catch (e) { }
 })
 
@@ -1103,7 +1154,7 @@ client.on(Events.GuildMemberAdd, async member => {
       `You are Zeta. A new member named ${member.user.username} just joined the server. Welcome them casually and warmly in your own chaotic cute style. Short.`,
       [{ role: "user", content: "new member joined" }]
     )
-    if (text) await channel.send(text)
+    if (text) await sendLongText(channel, text)
   } catch (e) { }
 })
 
@@ -1563,8 +1614,8 @@ Answer: [letter only, e.g. C]`
   await msg.channel.sendTyping()
   const result = await reply(msg.channel.id, raw || "...", msg.author.username, msg.author.id, msg.guild?.id)
   const { text, emoji } = typeof result === "object" ? result : { text: result, emoji: null }
-  if (mentioned) await msg.reply(text)
-  else await msg.channel.send(text)
+  if (mentioned) await sendLongText(msg, text, "reply")
+  else await sendLongText(msg.channel, text)
   if (emoji) { try { await msg.react(emoji) } catch (e) { } }
 })
 

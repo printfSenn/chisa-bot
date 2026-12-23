@@ -888,8 +888,8 @@ async function callMistral(systemPrompt, historyArr, retries = 2) {
         return null
       }
       const content = data.choices?.[0]?.message?.content
-      if (!content) {
-        console.error(`AI provider returned an empty response (attempt ${attempt + 1}):`, JSON.stringify(data))
+      if (content === undefined || content === null) {
+        console.error(`AI provider returned no message content (attempt ${attempt + 1}):`, JSON.stringify(data))
         if (attempt < retries) { await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue }
         return null
       }
@@ -963,7 +963,7 @@ async function reply(channelId, msg, user, userId, guildId) {
   addHistory(channelId, "user", `${user}: ${msg}`)
   const h = getHistory(channelId)
   const text = await callMistral(systemPrompt, h)
-  if (!text) {
+  if (text === null) {
     console.error("reply(): callMistral returned null for user:", user, "msg:", msg)
     const fallbacks = ["ugh my brain lagged, say that again?", "sorry i zoned out lol, what?", "wait i didn't catch that, repeat?"]
     return { text: fallbacks[Math.floor(Math.random() * fallbacks.length)], emoji: null }

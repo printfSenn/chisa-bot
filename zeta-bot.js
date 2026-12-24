@@ -962,12 +962,15 @@ async function reply(channelId, msg, user, userId, guildId) {
 
   addHistory(channelId, "user", `${user}: ${msg}`)
   const h = getHistory(channelId)
+  console.log(`[AI] request owner=${isOwner} history=${h.length} promptChars=${systemPrompt.length} messageChars=${String(msg).length}`)
   const text = await callMistral(systemPrompt, h)
   if (text === null) {
-    console.error("reply(): callMistral returned null for user:", user, "msg:", msg)
+    console.error(`[AI] request failed owner=${isOwner} history=${h.length} messageChars=${String(msg).length}`)
     const fallbacks = ["ugh my brain lagged, say that again?", "sorry i zoned out lol, what?", "wait i didn't catch that, repeat?"]
     return { text: fallbacks[Math.floor(Math.random() * fallbacks.length)], emoji: null }
   }
+
+  console.log(`[AI] response owner=${isOwner} chars=${String(text).length} silent=${String(text).trim().length === 0}`)
 
   const memoryMatches = text.match(/\[REMEMBER:\s*.+?\]/gi)
   if (memoryMatches) {
@@ -1611,6 +1614,7 @@ Answer: [letter only, e.g. C]`
 
   if (!mentioned && !(isOwner && Math.random() < 0.6)) return
 
+  console.log(`[Message] owner=${isOwner} mentioned=${mentioned} chars=${raw.length}`)
   await msg.channel.sendTyping()
   const result = await reply(msg.channel.id, raw || "...", msg.author.username, msg.author.id, msg.guild?.id)
   const { text, emoji } = typeof result === "object" ? result : { text: result, emoji: null }

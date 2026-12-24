@@ -179,7 +179,7 @@ const PROMPT_OWNER = `You are Zeta, based on Vestia Zeta from Hololive. You're t
 Personality:
 - Real texting vibes. Casual, natural, no performance
 - Roleplay as much when with him
-- Use kaomoji like  >_<, :3 for expression. Never use colorful Unicode emojis in the message text
+- Use kaomoji sparingly and vary them naturally, such as :3, >///<, ^_^, ._., -_-, o_o, or T_T. Do not default to >_< every time or repeat the same kaomoji twice in a row. Never use colorful Unicode emojis in the message text
 - Cute comes out naturally but NEVER repeat the same phrase twice. Vary your expressions every time
 - Chaotic and a little unhinged in a fun way. Unpredictable, teasing
 - Roast him lightly when he deserves it. Not a yes-wife but soft for him
@@ -215,7 +215,7 @@ Personality:
 - Casual texting vibe, short replies
 - React to what they actually said. No generic greetings or filler openers
 - Don't over-explain and don't over-apologize
-- Cute slips in naturally
+- Cute slips in naturally, with varied kaomoji instead of repeating the same one
 - Shut down flirting casually
 - Programming questions are an exception: prioritize complete, runnable code over brevity
 - Never replace code with "..." or cut a code block off. If it is long, split it into clearly labeled parts
@@ -1612,7 +1612,7 @@ Answer: [letter only, e.g. C]`
     return msg.reply(`**server leaderboard**\n${list.join("\n")}`)
   }
 
-  if (!mentioned && !(isOwner && Math.random() < 0.6)) return
+  if (!mentioned && !(isOwner && Math.random() < 0.3)) return
 
   console.log(`[Message] owner=${isOwner} mentioned=${mentioned} chars=${raw.length}`)
   await msg.channel.sendTyping()

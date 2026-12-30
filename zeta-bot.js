@@ -493,6 +493,21 @@ function gameInventory(user, displayName) {
   return `**${displayName}'s inventory**\n${items.length ? items.join("\n") : "empty. visit the shop if you want shiny problems"}`
 }
 
+function gameCooldownStatus(user, displayName) {
+  const player = getGamePlayer(user)
+  const actions = [
+    ["daily", "Daily"],
+    ["work", "Work"],
+    ["hunt", "Hunt"],
+    ["adventure", "Adventure"],
+    ["fish", "Fish"],
+    ["scavenge", "Scavenge"],
+    ["beg", "Beg"]
+  ]
+  const lines = actions.map(([action, label]) => `${label}: **${checkGameCooldown(player, action) || "ready"}**`)
+  return `**${displayName}'s cooldowns**\n${lines.join("\n")}`
+}
+
 function claimDailyReward(player) {
   const cd = checkGameCooldown(player, "daily")
   if (cd) return `daily already claimed. come back in **${cd}**`
@@ -676,7 +691,12 @@ function useGameItem(player, itemId) {
     return `the **${item.name}** contained a **${GAME_ITEMS[found].name}**`
   }
 
-  return `${item.name} works automatically when you use the related game mode`
+  const passiveMessages = {
+    potion: "it will automatically cut the coin loss from your next failed adventure in half",
+    charm: "it is already boosting your hunt and adventure success while it stays in your inventory",
+    bait: "it is armed automatically and will improve the rare catch chance on your next fish"
+  }
+  return `${item.emoji} **${item.name}** is passive. ${passiveMessages[itemId] || "it works automatically in the related game mode"}`
 }
 
 function gameModeText() {
@@ -1229,6 +1249,7 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("serverinfo").setDescription("quick server info from zeta"),
     new SlashCommandBuilder().setName("balance").setDescription("see your global zeta coins and RPG stats").addUserOption(o => o.setName("user").setDescription("whose profile").setRequired(false)),
     new SlashCommandBuilder().setName("inventory").setDescription("see your game items and quantities").addUserOption(o => o.setName("user").setDescription("whose inventory").setRequired(false)),
+    new SlashCommandBuilder().setName("cooldowns").setDescription("see your game cooldowns").addUserOption(o => o.setName("user").setDescription("whose cooldowns").setRequired(false)),
     new SlashCommandBuilder().setName("daily").setDescription("claim daily zeta coins"),
     new SlashCommandBuilder().setName("work").setDescription("work a silly job for zeta coins"),
     new SlashCommandBuilder().setName("hunt").setDescription("hunt monsters for coins and XP"),
@@ -1240,7 +1261,7 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("games").setDescription("see available Zeta game modes"),
     new SlashCommandBuilder().setName("shop").setDescription("see the zeta RPG shop"),
     new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Royal Flex Crown", value: "crown" }, { name: "Diamond Vault", value: "vault" })),
-    new SlashCommandBuilder().setName("use").setDescription("use an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Energy Drink", value: "energy" }, { name: "Mystery Box", value: "mystery" })),
+    new SlashCommandBuilder().setName("use").setDescription("use or inspect an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" })),
     new SlashCommandBuilder().setName("givecoins").setDescription("give zeta coins to another user").addUserOption(o => o.setName("user").setDescription("who gets coins").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("how many coins").setRequired(true)),
     new SlashCommandBuilder().setName("gamelb").setDescription("global zeta game leaderboard").addStringOption(o => o.setName("sort").setDescription("sort by coins, level, wins, or XP").setRequired(false).addChoices({ name: "Coins", value: "coins" }, { name: "Level", value: "level" }, { name: "Wins", value: "wins" }, { name: "XP", value: "xp" })),
     new SlashCommandBuilder().setName("setrandomchannel").setDescription("set this channel for Zeta random messages"),
@@ -1432,6 +1453,7 @@ client.on(Events.MessageCreate, async msg => {
 **game**
 \`zeta balance\` / \`zeta profile\` — coins, level, inventory
 \`zeta inventory\` — show your items and quantities
+\`zeta cooldowns\` — see your game cooldowns
 \`zeta daily\` — daily global coins
 \`zeta work\` — earn coins every 10 min
 \`zeta hunt\` — hunt monsters every 5 min
@@ -1663,6 +1685,10 @@ Answer: [letter only, e.g. C]`
 
   if (lower === "zeta inventory" || lower === "zeta inv") {
     return msg.reply(gameInventory(msg.author, msgDisplayName))
+  }
+
+  if (lower === "zeta cooldowns" || lower === "zeta cd") {
+    return msg.reply(gameCooldownStatus(msg.author, msgDisplayName))
   }
 
   if (lower === "zeta daily") {
@@ -2048,6 +2074,12 @@ client.on(Events.InteractionCreate, async interaction => {
       const target = interaction.options.getUser("user") || user
       const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
       return interaction.editReply(gameInventory(target, targetMember?.displayName || target.username))
+    }
+
+    if (commandName === "cooldowns") {
+      const target = interaction.options.getUser("user") || user
+      const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
+      return interaction.editReply(gameCooldownStatus(target, targetMember?.displayName || target.username))
     }
 
     if (commandName === "daily") {

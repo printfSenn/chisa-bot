@@ -163,6 +163,7 @@ const usedTriviaQuestions = new Set()
 const afkUsers = new Map()
 const gamePlayers = new Map()
 const GAME_SAVE_FILE = path.join(__dirname, "zeta-game.json")
+const GAME_BACKUP_FILE = `${GAME_SAVE_FILE}.backup`
 const GAME_SAVE_SECRET = process.env.GAME_SAVE_SECRET || process.env.DISCORD_TOKEN_ZETA || ""
 const GAME_MAX_COINS = 1_000_000_000
 const GAME_MAX_LEVEL = 1000
@@ -385,24 +386,44 @@ function sanitizeGamePlayer(raw) {
   return player
 }
 
+function readVerifiedGameData(file) {
+  const data = JSON.parse(fs.readFileSync(file, "utf8"))
+  if (!verifyGameData(data)) throw new Error(`invalid signature in ${path.basename(file)}`)
+  return data
+}
+
+function loadPlayersFromData(data) {
+  for (const player of data.players || []) {
+    const clean = sanitizeGamePlayer(player)
+    if (clean.id !== "unknown") gamePlayers.set(clean.id, clean)
+  }
+}
+
 function loadGameData() {
+  if (!fs.existsSync(GAME_SAVE_FILE)) return
   try {
-    if (!fs.existsSync(GAME_SAVE_FILE)) return
-    const data = JSON.parse(fs.readFileSync(GAME_SAVE_FILE, "utf8"))
-    if (!verifyGameData(data)) {
-      console.error("Game save signature is invalid or missing. Rejecting zeta-game.json to protect economy data.")
+    loadPlayersFromData(readVerifiedGameData(GAME_SAVE_FILE))
+    if (fs.existsSync(GAME_BACKUP_FILE)) {
+      try { readVerifiedGameData(GAME_BACKUP_FILE) }
+      catch (backupError) { logError("Game backup validation", backupError) }
+    }
+  } catch (primaryError) {
+    logError("Game save validation", primaryError)
+    try {
+      if (!fs.existsSync(GAME_BACKUP_FILE)) throw new Error("no backup save available")
+      const backupData = readVerifiedGameData(GAME_BACKUP_FILE)
+      fs.copyFileSync(GAME_BACKUP_FILE, GAME_SAVE_FILE)
+      loadPlayersFromData(backupData)
+      console.warn("Restored game state from the validated backup save")
+    } catch (backupError) {
+      logError("Game backup recovery", backupError)
       try {
         const rejectedFile = `${GAME_SAVE_FILE}.rejected-${Date.now()}`
         fs.renameSync(GAME_SAVE_FILE, rejectedFile)
         console.error(`Rejected game save moved to ${rejectedFile}`)
-      } catch (moveError) { console.error("Could not move rejected game save:", moveError) }
-      return
+      } catch (moveError) { logError("Rejected game save move", moveError) }
     }
-    for (const player of data.players || []) {
-      const clean = sanitizeGamePlayer(player)
-      if (clean.id !== "unknown") gamePlayers.set(clean.id, clean)
-    }
-  } catch (e) { console.error("Game data load error:", e) }
+  }
 }
 
 function saveGameData() {
@@ -410,10 +431,12 @@ function saveGameData() {
     const players = [...gamePlayers.values()].map(sanitizeGamePlayer).sort((a, b) => a.id.localeCompare(b.id))
     const data = { version: 2, players }
     data.signature = signGameData(data)
+    if (!verifyGameData(data)) throw new Error("refusing to write an unsigned game save")
+    if (fs.existsSync(GAME_SAVE_FILE)) fs.copyFileSync(GAME_SAVE_FILE, GAME_BACKUP_FILE)
     const tmpFile = `${GAME_SAVE_FILE}.tmp`
     fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2))
     fs.renameSync(tmpFile, GAME_SAVE_FILE)
-  } catch (e) { console.error("Game data save error:", e) }
+  } catch (e) { logError("Game data save", e) }
 }
 
 function getGamePlayer(user) {

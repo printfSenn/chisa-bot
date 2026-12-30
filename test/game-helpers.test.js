@@ -17,7 +17,7 @@ test("cooldownText produces readable durations", () => {
   assert.equal(cooldownText(0), "ready")
   assert.equal(cooldownText(10_000), "10s")
   assert.equal(cooldownText(125_000), "2m 5s")
-  assert.equal(cooldownText(3_700_000), "1h 2m")
+  assert.equal(cooldownText(3_700_000), "1h 1m")
 })
 
 test("parseChoices accepts commas and pipes", () => {

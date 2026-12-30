@@ -50,6 +50,14 @@ const AI_MAX_TOKENS = Number.isFinite(parsedAiMaxTokens) ? Math.max(1, Math.min(
 const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL
 const WEATHER_KEY = process.env.WEATHER_KEY
 
+function logError(scope, error, context = {}) {
+  const details = Object.entries(context)
+    .map(([key, value]) => `${key}=${String(value).slice(0, 120)}`)
+    .join(" ")
+  const message = error?.message || String(error || "unknown error")
+  console.error(`[Error] ${scope}${details ? ` ${details}` : ""}: ${message}`)
+}
+
 function getDatabasePoolConfig(connectionString) {
   const config = {
     connectionString,
@@ -1023,20 +1031,20 @@ async function callMistral(systemPrompt, historyArr, retries = 2) {
       })
       const data = await res.json()
       if (!res.ok) {
-        console.error(`AI provider error (attempt ${attempt + 1}):`, JSON.stringify(data))
+        logError("AI provider request", null, { status: res.status, attempt: attempt + 1 })
         const retryable = res.status === 408 || res.status === 429 || res.status >= 500
         if (retryable && attempt < retries) { await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue }
         return null
       }
       const content = data.choices?.[0]?.message?.content
       if (content === undefined || content === null) {
-        console.error(`AI provider returned no message content (attempt ${attempt + 1}):`, JSON.stringify(data))
+        logError("AI provider empty response", null, { attempt: attempt + 1 })
         if (attempt < retries) { await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue }
         return null
       }
       return content
     } catch (e) {
-      console.error(`AI provider fetch error (attempt ${attempt + 1}):`, e)
+      logError("AI provider fetch", e, { attempt: attempt + 1 })
       if (attempt < retries) { await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue }
       return null
     }
@@ -2255,7 +2263,7 @@ client.on(Events.InteractionCreate, async interaction => {
       return
     }
   } catch (e) {
-    console.error("InteractionCreate error:", e)
+    logError("InteractionCreate", e, { command: commandName })
     try {
       if (interaction.deferred || interaction.replied) await interaction.editReply("something broke on my end, try again")
       else await interaction.reply("something broke on my end, try again")
@@ -2264,17 +2272,17 @@ client.on(Events.InteractionCreate, async interaction => {
 })
 
 client.on("shardError", error => {
-  console.error("Discord shard error:", error?.message || error)
+  logError("Discord shard", error)
 })
 
 client.on("shardDisconnect", event => {
-  console.error(`Discord shard disconnected: code=${event?.code || "unknown"} reason=${event?.reason || "none"}`)
+  logError("Discord shard disconnected", null, { code: event?.code || "unknown", reason: event?.reason || "none" })
 })
 
 console.log("Starting Zeta Discord login...")
 client.login(process.env.DISCORD_TOKEN_ZETA)
   .then(() => console.log("Zeta Discord login completed"))
   .catch(error => {
-    console.error("Zeta Discord login failed:", error?.message || error)
+    logError("Zeta Discord login", error)
     process.exit(1)
   })

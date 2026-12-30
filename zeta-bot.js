@@ -521,6 +521,14 @@ function shopText() {
   return Object.entries(GAME_ITEMS).map(([id, item]) => `${item.emoji} **${id}** — ${item.price.toLocaleString()} coins: ${item.description}`).join("\n")
 }
 
+function gameInventory(user, displayName) {
+  const player = getGamePlayer(user)
+  const items = Object.entries(player.inventory)
+    .filter(([, count]) => count > 0)
+    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} **${GAME_ITEMS[item]?.name || item}** x${count}`)
+  return `**${displayName}'s inventory**\n${items.length ? items.join("\n") : "empty. visit the shop if you want shiny problems"}`
+}
+
 function claimDailyReward(player) {
   const cd = checkGameCooldown(player, "daily")
   if (cd) return `daily already claimed. come back in **${cd}**`
@@ -1256,6 +1264,7 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("avatar").setDescription("show a user avatar").addUserOption(o => o.setName("user").setDescription("whose avatar").setRequired(false)),
     new SlashCommandBuilder().setName("serverinfo").setDescription("quick server info from zeta"),
     new SlashCommandBuilder().setName("balance").setDescription("see your global zeta coins and RPG stats").addUserOption(o => o.setName("user").setDescription("whose profile").setRequired(false)),
+    new SlashCommandBuilder().setName("inventory").setDescription("see your game items and quantities").addUserOption(o => o.setName("user").setDescription("whose inventory").setRequired(false)),
     new SlashCommandBuilder().setName("daily").setDescription("claim daily zeta coins"),
     new SlashCommandBuilder().setName("work").setDescription("work a silly job for zeta coins"),
     new SlashCommandBuilder().setName("hunt").setDescription("hunt monsters for coins and XP"),
@@ -1458,6 +1467,7 @@ client.on(Events.MessageCreate, async msg => {
 
 **game**
 \`zeta balance\` / \`zeta profile\` — coins, level, inventory
+\`zeta inventory\` — show your items and quantities
 \`zeta daily\` — daily global coins
 \`zeta work\` — earn coins every 10 min
 \`zeta hunt\` — hunt monsters every 5 min
@@ -1685,6 +1695,10 @@ Answer: [letter only, e.g. C]`
     const target = msg.mentions.users.first() || msg.author
     const targetMember = msg.guild?.members.cache.get(target.id)
     return msg.reply(gameProfile(target, targetMember?.displayName || target.username))
+  }
+
+  if (lower === "zeta inventory" || lower === "zeta inv") {
+    return msg.reply(gameInventory(msg.author, msgDisplayName))
   }
 
   if (lower === "zeta daily") {
@@ -2064,6 +2078,12 @@ client.on(Events.InteractionCreate, async interaction => {
       const target = interaction.options.getUser("user") || user
       const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
       return interaction.editReply(gameProfile(target, targetMember?.displayName || target.username))
+    }
+
+    if (commandName === "inventory") {
+      const target = interaction.options.getUser("user") || user
+      const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
+      return interaction.editReply(gameInventory(target, targetMember?.displayName || target.username))
     }
 
     if (commandName === "daily") {

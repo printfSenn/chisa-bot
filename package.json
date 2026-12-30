@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node zeta-bot.js",
     "security:scan": "node scripts/security-scan.js",
-    "test:game": "node --test test/game-helpers.test.js"
+    "test": "node --test test/game-helpers.test.js test/security-scan.test.js",
+    "test:game": "node --test test/game-helpers.test.js",
+    "test:security": "node --test test/security-scan.test.js"
   },
   "dependencies": {
     "discord.js": "^14.16.3",

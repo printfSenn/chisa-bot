@@ -6,3 +6,9 @@ zeta-game.json*
 zeta-bot-settings.json
 *.log
 scripts/grant-game-progress.js
+.envrc
+*.pem
+*.p12
+*.pfx
+credentials.json
+service-account*.json

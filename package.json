@@ -6,7 +6,8 @@
     "node": ">=20 <25"
   },
   "scripts": {
-    "start": "node zeta-bot.js"
+    "start": "node zeta-bot.js",
+    "security:scan": "node scripts/security-scan.js"
   },
   "dependencies": {
     "discord.js": "^14.16.3",

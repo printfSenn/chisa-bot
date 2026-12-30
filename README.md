@@ -54,6 +54,10 @@ For a no-cost development setup with Groq, use `AI_PROVIDER=groq`, a `gsk_...` k
 
 `DATABASE_URL` is optional; `POSTGRES_URL` and `NEON_DATABASE_URL` are also accepted. Without a database, the bot starts in local/demo mode and reports that persistence features are unavailable. `WEATHER_KEY` is also optional. Channel IDs can be configured with the `ZETA_*_CHANNEL_IDS` variables in `.env.example`, or per server with the channel setup commands.
 
+## Security
+
+Secrets are excluded from Git and checked by `npm run security:scan`. GitHub Actions runs the same scan on pushes and pull requests. Rotate any credential immediately if it is exposed, even if the file is later deleted.
+
 Game modes are available through slash commands and the legacy `zeta` prefix: `/work` (10 minutes), `/hunt` (5 minutes), `/adventure` (20 minutes), `/fish` (3 minutes), `/scavenge` (2 minutes), `/beg` (10 seconds), `/slots` (25 coins per spin), and `/games` for a quick mode list. The shop includes usable items, Unicode emoji item badges, and expensive cosmetic wealth flexes such as the Royal Flex Crown and Diamond Vault.
 
 ## Database

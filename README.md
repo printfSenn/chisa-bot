@@ -10,7 +10,7 @@ The production entrypoint is `zeta-bot.js`. `bot.js` is an older standalone Chis
 - OpenAI-compatible chat completion providers, including Mistral, Groq, OpenAI, OpenRouter, and custom endpoints
 - Slash commands for utilities: trivia, polls, reminders, translation, calculations, quotes, AFK status, and summaries
 - PostgreSQL-backed memories, quotes, AFK records, and activity leaderboards
-- A small RPG economy with daily rewards, work, hunting, adventures, inventory, and leaderboards
+- A small RPG economy with daily rewards, work, hunting, adventures, fishing, scavenging, begging, slots, inventory, and leaderboards
 - Scheduled random messages and configurable morning greetings
 - Optional weather lookups and lightweight web-based information lookups
 
@@ -53,6 +53,8 @@ AI_MAX_TOKENS=800
 For a no-cost development setup with Groq, use `AI_PROVIDER=groq`, a `gsk_...` key, and `AI_MODEL=openai/gpt-oss-120b`. Free tiers are rate-limited, so avoid enabling frequent random messages during testing.
 
 `DATABASE_URL` is optional; `POSTGRES_URL` and `NEON_DATABASE_URL` are also accepted. Without a database, the bot starts in local/demo mode and reports that persistence features are unavailable. `WEATHER_KEY` is also optional. Channel IDs can be configured with the `ZETA_*_CHANNEL_IDS` variables in `.env.example`, or per server with the channel setup commands.
+
+Game modes are available through slash commands and the legacy `zeta` prefix: `/work` (10 minutes), `/hunt` (5 minutes), `/adventure` (20 minutes), `/fish` (3 minutes), `/scavenge` (2 minutes), `/beg` (10 seconds), `/slots` (25 coins per spin), and `/games` for a quick mode list. The shop includes usable items, Unicode emoji item badges, and expensive cosmetic wealth flexes such as the Royal Flex Crown and Diamond Vault.
 
 ## Database
 

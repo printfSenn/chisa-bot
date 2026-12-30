@@ -160,14 +160,22 @@ const GAME_MAX_COINS = 1_000_000_000
 const GAME_MAX_LEVEL = 1000
 const GAME_MAX_TRANSFER = 100_000
 const GAME_ITEMS = {
-  potion: { name: "Potion", price: 150, description: "softens your next bad adventure" },
-  charm: { name: "Lucky Charm", price: 500, description: "tiny luck boost for hunts and adventures" }
+  potion: { name: "Potion", emoji: "🧪", price: 150, description: "softens your next bad adventure" },
+  charm: { name: "Lucky Charm", emoji: "🍀", price: 500, description: "tiny luck boost for hunts and adventures" },
+  energy: { name: "Energy Drink", emoji: "⚡", price: 100, description: "use it to cut active game cooldowns by 60 seconds" },
+  bait: { name: "Glowing Bait", emoji: "🪱", price: 75, description: "automatically boosts your next fishing catch" },
+  mystery: { name: "Mystery Box", emoji: "📦", price: 180, description: "open it for a random reward" },
+  crown: { name: "Royal Flex Crown", emoji: "👑", price: 100_000, description: "purely cosmetic. announces that you have too many coins", cosmetic: true },
+  vault: { name: "Diamond Vault", emoji: "💎", price: 1_000_000, description: "purely cosmetic. an absurd wealth flex", cosmetic: true }
 }
 const GAME_COOLDOWNS = {
   daily: 24 * 60 * 60 * 1000,
-  work: 30 * 60 * 1000,
-  hunt: 10 * 60 * 1000,
-  adventure: 60 * 60 * 1000
+  work: 10 * 60 * 1000,
+  hunt: 5 * 60 * 1000,
+  adventure: 20 * 60 * 1000,
+  fish: 3 * 60 * 1000,
+  scavenge: 2 * 60 * 1000,
+  beg: 10 * 1000
 }
 
 const ownerHourCounts = new Array(24).fill(0)
@@ -287,11 +295,16 @@ function defaultPlayer(userId, username = "unknown") {
     coins: 100,
     xp: 0,
     level: 1,
+    works: 0,
     hunts: 0,
     adventures: 0,
+    fish: 0,
+    scavenges: 0,
+    slots: 0,
+    begs: 0,
     wins: 0,
-    inventory: { potion: 0, charm: 0 },
-    cooldowns: { daily: 0, work: 0, hunt: 0, adventure: 0 }
+    inventory: { potion: 0, charm: 0, energy: 0, bait: 0, mystery: 0, crown: 0, vault: 0 },
+    cooldowns: { daily: 0, work: 0, hunt: 0, adventure: 0, fish: 0, scavenge: 0, beg: 0 }
   }
 }
 
@@ -334,19 +347,32 @@ function sanitizeGamePlayer(raw) {
   player.coins = cleanGameNumber(player.coins, 0, GAME_MAX_COINS, base.coins)
   player.xp = cleanGameNumber(player.xp, 0, xpNeeded(GAME_MAX_LEVEL), 0)
   player.level = cleanGameNumber(player.level, 1, GAME_MAX_LEVEL, 1)
+  player.works = cleanGameNumber(player.works, 0, 1_000_000, 0)
   player.hunts = cleanGameNumber(player.hunts, 0, 1_000_000, 0)
   player.adventures = cleanGameNumber(player.adventures, 0, 1_000_000, 0)
+  player.fish = cleanGameNumber(player.fish, 0, 1_000_000, 0)
+  player.scavenges = cleanGameNumber(player.scavenges, 0, 1_000_000, 0)
+  player.slots = cleanGameNumber(player.slots, 0, 1_000_000, 0)
+  player.begs = cleanGameNumber(player.begs, 0, 1_000_000, 0)
   player.wins = cleanGameNumber(player.wins, 0, 1_000_000, 0)
   player.inventory = {
     potion: cleanGameNumber(player.inventory?.potion, 0, 999, 0),
-    charm: cleanGameNumber(player.inventory?.charm, 0, 999, 0)
+    charm: cleanGameNumber(player.inventory?.charm, 0, 999, 0),
+    energy: cleanGameNumber(player.inventory?.energy, 0, 999, 0),
+    bait: cleanGameNumber(player.inventory?.bait, 0, 999, 0),
+    mystery: cleanGameNumber(player.inventory?.mystery, 0, 999, 0),
+    crown: cleanGameNumber(player.inventory?.crown, 0, 999, 0),
+    vault: cleanGameNumber(player.inventory?.vault, 0, 999, 0)
   }
   const maxNow = Date.now() + Math.max(...Object.values(GAME_COOLDOWNS))
   player.cooldowns = {
     daily: cleanGameNumber(player.cooldowns?.daily, 0, maxNow, 0),
     work: cleanGameNumber(player.cooldowns?.work, 0, maxNow, 0),
     hunt: cleanGameNumber(player.cooldowns?.hunt, 0, maxNow, 0),
-    adventure: cleanGameNumber(player.cooldowns?.adventure, 0, maxNow, 0)
+    adventure: cleanGameNumber(player.cooldowns?.adventure, 0, maxNow, 0),
+    fish: cleanGameNumber(player.cooldowns?.fish, 0, maxNow, 0),
+    scavenge: cleanGameNumber(player.cooldowns?.scavenge, 0, maxNow, 0),
+    beg: cleanGameNumber(player.cooldowns?.beg, 0, maxNow, 0)
   }
   return player
 }
@@ -438,8 +464,8 @@ function gameRewardLine(player, coins, xp, leveled = 0) {
 
 function gameProfile(user, displayName) {
   const player = getGamePlayer(user)
-  const inv = Object.entries(player.inventory).filter(([, count]) => count > 0).map(([item, count]) => `${GAME_ITEMS[item]?.name || item} x${count}`).join(", ") || "empty"
-  return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nhunts: **${player.hunts}** | adventures: **${player.adventures}** | wins: **${player.wins}**\ninventory: ${inv}`
+  const inv = Object.entries(player.inventory).filter(([, count]) => count > 0).map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`).join(", ") || "empty"
+  return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nwork: **${player.works}** | fish: **${player.fish}** | scavenge: **${player.scavenges}** | beg: **${player.begs}**\nhunts: **${player.hunts}** | adventures: **${player.adventures}** | slots: **${player.slots}** | wins: **${player.wins}**\ninventory: ${inv}`
 }
 
 function gameLeaderboard() {
@@ -449,7 +475,7 @@ function gameLeaderboard() {
 }
 
 function shopText() {
-  return Object.entries(GAME_ITEMS).map(([id, item]) => `**${id}** — ${item.price} coins: ${item.description}`).join("\n")
+  return Object.entries(GAME_ITEMS).map(([id, item]) => `${item.emoji} **${id}** — ${item.price.toLocaleString()} coins: ${item.description}`).join("\n")
 }
 
 function claimDailyReward(player) {
@@ -470,6 +496,7 @@ function doGameWork(player) {
   const coins = 120 + Math.floor(Math.random() * 181)
   const xp = 25 + Math.floor(Math.random() * 26)
   const reward = addGameReward(player, coins, xp, 300, 50)
+  player.works++
   setGameCooldown(player, "work")
   saveGameData()
   return `you ${randomItem(jobs)}. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
@@ -527,6 +554,120 @@ function doGameAdventure(player) {
   return `you cleared the ${randomItem(places)}. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
 
+function doGameFish(player) {
+  const cd = checkGameCooldown(player, "fish")
+  if (cd) return `the fishing spot is quiet. try again in **${cd}**`
+  const catches = ["glow eel", "tiny shark", "moon carp", "boot with a suspicious map", "electric koi"]
+  const baited = player.inventory.bait > 0
+  if (baited) player.inventory.bait--
+  const rare = Math.random() < (baited ? 0.3 : 0.12)
+  const coins = rare ? 220 + Math.floor(Math.random() * 181) : 35 + Math.floor(Math.random() * 106)
+  const xp = rare ? 55 : 15 + Math.floor(Math.random() * 21)
+  player.fish++
+  setGameCooldown(player, "fish")
+  const reward = addGameReward(player, coins, xp, 350, 55)
+  if (rare) player.wins = cleanGameNumber(player.wins + 1, 0, 1_000_000, 0)
+  saveGameData()
+  return `you pulled up a ${randomItem(catches)}${rare ? "... wait, that's rare" : ""}${baited ? " with glowing bait" : ""}. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+}
+
+function doGameScavenge(player) {
+  const cd = checkGameCooldown(player, "scavenge")
+  if (cd) return `the archive is still being searched. try again in **${cd}**`
+  const spots = ["under the vending machine", "behind the old server", "inside a forgotten drawer", "near the cursed printer"]
+  player.scavenges++
+  setGameCooldown(player, "scavenge")
+  const roll = Math.random()
+  if (roll < 0.12) {
+    const itemId = Math.random() < 0.5 ? "potion" : "charm"
+    player.inventory[itemId] = cleanGameNumber((player.inventory[itemId] || 0) + 1, 0, 999, 0)
+    const xp = 25
+    const leveled = addGameXp(player, xp)
+    saveGameData()
+    return `you searched ${randomItem(spots)} and found a **${GAME_ITEMS[itemId].name}**. +**${xp}** XP${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+  }
+  const coins = 25 + Math.floor(Math.random() * 86)
+  const xp = 10 + Math.floor(Math.random() * 16)
+  const reward = addGameReward(player, coins, xp, 110, 35)
+  saveGameData()
+  return `you searched ${randomItem(spots)} and found loose coins. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+}
+
+function doGameBeg(player) {
+  const cd = checkGameCooldown(player, "beg")
+  if (cd) return `too soon. try begging again in **${cd}**`
+  player.begs++
+  setGameCooldown(player, "beg")
+  const roll = Math.random()
+  if (roll < 0.18) {
+    saveGameData()
+    return "you begged dramatically. everyone pretended not to hear you. +**1** XP"
+  }
+  const coins = roll < 0.26 ? 20 + Math.floor(Math.random() * 21) : 2 + Math.floor(Math.random() * 7)
+  const xp = 1 + Math.floor(Math.random() * 3)
+  const reward = addGameReward(player, coins, xp, 40, 4)
+  saveGameData()
+  return `you begged on the street corner and got **${reward.coins}** coins. +**${reward.xp}** XP${reward.leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+}
+
+function doGameSlots(player) {
+  const cost = 25
+  if (player.coins < cost) return `slots cost **${cost}** coins. you only have **${player.coins}**`
+  const symbols = ["A", "B", "C", "7", "Z"]
+  const reels = [randomItem(symbols), randomItem(symbols), randomItem(symbols)]
+  const counts = reels.reduce((map, symbol) => map.set(symbol, (map.get(symbol) || 0) + 1), new Map())
+  const highestMatch = Math.max(...counts.values())
+  let payout = highestMatch === 3 ? 150 : highestMatch === 2 ? 40 : 0
+  if (reels.every(symbol => symbol === "7")) payout = 500
+  player.coins = cleanGameNumber(player.coins - cost, 0, GAME_MAX_COINS, 0)
+  player.slots++
+  const xp = highestMatch >= 2 ? 8 : 3
+  const leveled = addGameXp(player, xp)
+  player.coins = cleanGameNumber(player.coins + payout, 0, GAME_MAX_COINS, 0)
+  saveGameData()
+  const result = payout ? `won **${payout}**` : "lost the spin"
+  return `**[ ${reels.join(" | ")} ]**\n${result}. paid **${cost}** coins, +**${xp}** XP${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+}
+
+function useGameItem(player, itemId) {
+  const item = GAME_ITEMS[itemId]
+  if (!item) return `unknown item. try: ${Object.keys(GAME_ITEMS).join(", ")}`
+  if (player.inventory[itemId] <= 0) return `you do not have a **${item.name}**`
+  if (item.cosmetic) return `${item.emoji} **${item.name}** is already doing its job. show off with \`zeta balance\``
+
+  if (itemId === "energy") {
+    const now = Date.now()
+    const actions = ["work", "hunt", "adventure", "fish", "scavenge"]
+    const active = actions.filter(action => (player.cooldowns[action] || 0) > now)
+    if (!active.length) return "all your game modes are already ready, save that drink for later"
+    player.inventory.energy--
+    for (const action of active) player.cooldowns[action] = Math.max(now, player.cooldowns[action] - 60 * 1000)
+    saveGameData()
+    return `used an **${item.name}**. reduced ${active.length} active cooldown${active.length === 1 ? "" : "s"} by 60 seconds`
+  }
+
+  if (itemId === "mystery") {
+    player.inventory.mystery--
+    if (Math.random() < 0.65) {
+      const coins = 80 + Math.floor(Math.random() * 141)
+      player.coins = cleanGameNumber(player.coins + coins, 0, GAME_MAX_COINS, 0)
+      saveGameData()
+      return `the **${item.name}** contained **${coins}** coins. suspiciously convenient`
+    }
+    const itemIds = ["potion", "charm", "energy", "bait"]
+    const found = randomItem(itemIds)
+    player.inventory[found]++
+    saveGameData()
+    return `the **${item.name}** contained a **${GAME_ITEMS[found].name}**`
+  }
+
+  return `${item.name} works automatically when you use the related game mode`
+}
+
+function gameModeText() {
+  return "**zeta game modes**\n`work` 10m: safe coins\n`hunt` 5m: fight monsters\n`adventure` 20m: high risk, high reward\n`fish` 3m: catch rare loot\n`scavenge` 2m: find coins or items\n`beg` 10s: beg for a tiny payout\n`slots`: spend 25 coins for a gamble\n`daily`: claim the daily reward\n`shop` / `buy` / `use`: manage items\n`balance`: see stats and inventory"
+}
+
 function buyGameItem(player, itemId) {
   const item = GAME_ITEMS[itemId]
   if (!item) return `unknown item. try: ${Object.keys(GAME_ITEMS).join(", ")}`
@@ -534,7 +675,7 @@ function buyGameItem(player, itemId) {
   player.coins = cleanGameNumber(player.coins - item.price, 0, GAME_MAX_COINS, 0)
   player.inventory[itemId] = cleanGameNumber((player.inventory[itemId] || 0) + 1, 0, 999, 0)
   saveGameData()
-  return `bought **${item.name}** for **${item.price}** coins`
+  return `bought ${item.emoji} **${item.name}** for **${item.price.toLocaleString()}** coins`
 }
 
 loadGameData()
@@ -1076,8 +1217,14 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("work").setDescription("work a silly job for zeta coins"),
     new SlashCommandBuilder().setName("hunt").setDescription("hunt monsters for coins and XP"),
     new SlashCommandBuilder().setName("adventure").setDescription("go on a risky RPG adventure"),
+    new SlashCommandBuilder().setName("fish").setDescription("fish for coins and rare loot"),
+    new SlashCommandBuilder().setName("scavenge").setDescription("search for coins and items"),
+    new SlashCommandBuilder().setName("beg").setDescription("beg for a tiny coin payout every 10 seconds"),
+    new SlashCommandBuilder().setName("slots").setDescription("spin the coin slot machine"),
+    new SlashCommandBuilder().setName("games").setDescription("see available Zeta game modes"),
     new SlashCommandBuilder().setName("shop").setDescription("see the zeta RPG shop"),
-    new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" })),
+    new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Royal Flex Crown", value: "crown" }, { name: "Diamond Vault", value: "vault" })),
+    new SlashCommandBuilder().setName("use").setDescription("use an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Energy Drink", value: "energy" }, { name: "Mystery Box", value: "mystery" })),
     new SlashCommandBuilder().setName("givecoins").setDescription("give zeta coins to another user").addUserOption(o => o.setName("user").setDescription("who gets coins").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("how many coins").setRequired(true)),
     new SlashCommandBuilder().setName("gamelb").setDescription("global zeta game leaderboard"),
     new SlashCommandBuilder().setName("setrandomchannel").setDescription("set this channel for Zeta random messages"),
@@ -1269,10 +1416,15 @@ client.on(Events.MessageCreate, async msg => {
 **game**
 \`zeta balance\` / \`zeta profile\` — coins, level, inventory
 \`zeta daily\` — daily global coins
-\`zeta work\` — earn coins every 30 min
-\`zeta hunt\` — hunt monsters every 10 min
-\`zeta adventure\` — risky RPG run every hour
-\`zeta shop\` / \`zeta buy [item]\` — buy items
+\`zeta work\` — earn coins every 10 min
+\`zeta hunt\` — hunt monsters every 5 min
+\`zeta adventure\` — risky RPG run every 20 min
+\`zeta fish\` — fish for coins and rare loot every 3 min
+\`zeta scavenge\` — search for coins and items every 2 min
+\`zeta beg\` — beg for a tiny payout every 10 sec
+\`zeta slots\` — gamble 25 coins on a spin
+\`zeta games\` — see all game modes
+\`zeta shop\` / \`zeta buy [item]\` / \`zeta use [item]\` — manage items
 \`zeta give @user [amount]\` — send coins
 \`zeta gamelb\` — global game leaderboard
 
@@ -1512,6 +1664,30 @@ Answer: [letter only, e.g. C]`
     return msg.reply(doGameAdventure(player))
   }
 
+  if (lower === "zeta fish") {
+    const player = getGamePlayer(msg.author)
+    return msg.reply(doGameFish(player))
+  }
+
+  if (lower === "zeta scavenge" || lower === "zeta scav") {
+    const player = getGamePlayer(msg.author)
+    return msg.reply(doGameScavenge(player))
+  }
+
+  if (lower === "zeta beg") {
+    const player = getGamePlayer(msg.author)
+    return msg.reply(doGameBeg(player))
+  }
+
+  if (lower === "zeta slots" || lower === "zeta slot") {
+    const player = getGamePlayer(msg.author)
+    return msg.reply(doGameSlots(player))
+  }
+
+  if (lower === "zeta games" || lower === "zeta game modes") {
+    return msg.reply(gameModeText())
+  }
+
   if (lower === "zeta shop") {
     return msg.reply(`**zeta shop**\n${shopText()}`)
   }
@@ -1520,6 +1696,12 @@ Answer: [letter only, e.g. C]`
     const itemId = raw.replace(/^zeta\s+buy\s+/i, "").trim().toLowerCase()
     const player = getGamePlayer(msg.author)
     return msg.reply(buyGameItem(player, itemId))
+  }
+
+  if (lower.startsWith("zeta use ")) {
+    const itemId = raw.replace(/^zeta\s+use\s+/i, "").trim().toLowerCase()
+    const player = getGamePlayer(msg.author)
+    return msg.reply(useGameItem(player, itemId))
   }
 
   const giveMatch = raw.match(/^zeta\s+(?:give|pay)\s+<@!?(\d+)>\s+(\d+)$/i)
@@ -1860,6 +2042,30 @@ client.on(Events.InteractionCreate, async interaction => {
       return interaction.editReply(doGameAdventure(player))
     }
 
+    if (commandName === "fish") {
+      const player = getGamePlayer(user)
+      return interaction.editReply(doGameFish(player))
+    }
+
+    if (commandName === "scavenge") {
+      const player = getGamePlayer(user)
+      return interaction.editReply(doGameScavenge(player))
+    }
+
+    if (commandName === "beg") {
+      const player = getGamePlayer(user)
+      return interaction.editReply(doGameBeg(player))
+    }
+
+    if (commandName === "slots") {
+      const player = getGamePlayer(user)
+      return interaction.editReply(doGameSlots(player))
+    }
+
+    if (commandName === "games") {
+      return interaction.editReply(gameModeText())
+    }
+
     if (commandName === "shop") {
       return interaction.editReply(`**zeta shop**\n${shopText()}`)
     }
@@ -1867,6 +2073,11 @@ client.on(Events.InteractionCreate, async interaction => {
     if (commandName === "buy") {
       const player = getGamePlayer(user)
       return interaction.editReply(buyGameItem(player, interaction.options.getString("item")))
+    }
+
+    if (commandName === "use") {
+      const player = getGamePlayer(user)
+      return interaction.editReply(useGameItem(player, interaction.options.getString("item")))
     }
 
     if (commandName === "givecoins") {

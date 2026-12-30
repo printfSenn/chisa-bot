@@ -5,6 +5,7 @@ const crypto = require("crypto")
 const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder } = require("discord.js")
 const { evaluate: mathEvaluate } = require("mathjs")
 const { Pool } = require("pg")
+const { cleanGameNumber, xpNeeded, cooldownText, parseChoices, rollDice } = require("./lib/game-helpers")
 
 const client = new Client({
   intents: [
@@ -274,22 +275,6 @@ function randomItem(items) {
   return items[Math.floor(Math.random() * items.length)]
 }
 
-function rollDice(input = "d6") {
-  const raw = String(input || "d6").trim().toLowerCase()
-  const match = raw.match(/^(?:(\d{1,2})d)?(\d{1,4})$/)
-  if (!match) return null
-  const count = Math.min(parseInt(match[1] || "1", 10), 20)
-  const sides = parseInt(match[2], 10)
-  if (!Number.isInteger(sides) || sides < 2 || sides > 1000) return null
-  const rolls = Array.from({ length: count }, () => Math.floor(Math.random() * sides) + 1)
-  const total = rolls.reduce((sum, n) => sum + n, 0)
-  return { count, sides, rolls, total }
-}
-
-function parseChoices(text) {
-  return text.split(/[|,]/).map(choice => choice.trim()).filter(Boolean).slice(0, 20)
-}
-
 function vibeFor(name) {
   const score = Math.floor(Math.random() * 101)
   return `${name} vibe check: **${score}%** ${randomItem(VIBE_LINES)}`
@@ -336,16 +321,6 @@ function verifyGameData(data) {
   const actual = String(data.signature)
   if (expected.length !== actual.length) return false
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(actual))
-}
-
-function cleanGameNumber(value, min, max, fallback = min) {
-  const n = Math.floor(Number(value))
-  if (!Number.isFinite(n)) return fallback
-  return Math.min(max, Math.max(min, n))
-}
-
-function xpNeeded(level) {
-  return level * 120
 }
 
 function sanitizeGamePlayer(raw) {
@@ -466,17 +441,6 @@ function addGameReward(player, coins, xp, maxCoins, maxXp) {
   player.coins = cleanGameNumber(player.coins + safeCoins, 0, GAME_MAX_COINS, 0)
   const leveled = addGameXp(player, safeXp)
   return { coins: safeCoins, xp: safeXp, leveled }
-}
-
-function cooldownText(ms) {
-  if (ms <= 0) return "ready"
-  const totalSeconds = Math.ceil(ms / 1000)
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-  if (hours) return `${hours}h ${minutes}m`
-  if (minutes) return `${minutes}m ${seconds}s`
-  return `${seconds}s`
 }
 
 function checkGameCooldown(player, action) {

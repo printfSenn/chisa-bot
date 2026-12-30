@@ -499,10 +499,22 @@ function gameProfile(user, displayName) {
   return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nwork: **${player.works}** | fish: **${player.fish}** | scavenge: **${player.scavenges}** | beg: **${player.begs}**\nhunts: **${player.hunts}** | adventures: **${player.adventures}** | slots: **${player.slots}** | wins: **${player.wins}**\ninventory: ${inv}`
 }
 
-function gameLeaderboard() {
-  const top = [...gamePlayers.values()].sort((a, b) => (b.coins - a.coins) || (b.level - a.level) || (b.xp - a.xp)).slice(0, 10)
+function gameLeaderboard(mode = "coins") {
+  const validModes = ["coins", "level", "wins", "xp"]
+  const sortMode = validModes.includes(String(mode).toLowerCase()) ? String(mode).toLowerCase() : "coins"
+  const top = [...gamePlayers.values()].sort((a, b) => {
+    const primary = sortMode === "level" ? b.level - a.level
+      : sortMode === "wins" ? b.wins - a.wins
+        : sortMode === "xp" ? b.xp - a.xp
+          : b.coins - a.coins
+    return primary || (b.coins - a.coins) || (b.level - a.level) || (b.xp - a.xp)
+  }).slice(0, 10)
   if (!top.length) return "no adventurers yet. tragic honestly"
-  return top.map((p, i) => `${i + 1}. **${p.username || "unknown"}** — ${p.coins} coins, lvl ${p.level}`).join("\n")
+  const statLine = player => sortMode === "level" ? `lvl ${player.level}, ${player.coins} coins`
+    : sortMode === "wins" ? `${player.wins} wins, lvl ${player.level}`
+      : sortMode === "xp" ? `${player.xp} XP, lvl ${player.level}`
+        : `${player.coins} coins, lvl ${player.level}`
+  return `**global zeta ${sortMode} leaderboard**\n${top.map((p, i) => `${i + 1}. **${p.username || "unknown"}** — ${statLine(p)}`).join("\n")}`
 }
 
 function shopText() {
@@ -1257,7 +1269,7 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Royal Flex Crown", value: "crown" }, { name: "Diamond Vault", value: "vault" })),
     new SlashCommandBuilder().setName("use").setDescription("use an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Energy Drink", value: "energy" }, { name: "Mystery Box", value: "mystery" })),
     new SlashCommandBuilder().setName("givecoins").setDescription("give zeta coins to another user").addUserOption(o => o.setName("user").setDescription("who gets coins").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("how many coins").setRequired(true)),
-    new SlashCommandBuilder().setName("gamelb").setDescription("global zeta game leaderboard"),
+    new SlashCommandBuilder().setName("gamelb").setDescription("global zeta game leaderboard").addStringOption(o => o.setName("sort").setDescription("sort by coins, level, wins, or XP").setRequired(false).addChoices({ name: "Coins", value: "coins" }, { name: "Level", value: "level" }, { name: "Wins", value: "wins" }, { name: "XP", value: "xp" })),
     new SlashCommandBuilder().setName("setrandomchannel").setDescription("set this channel for Zeta random messages"),
     new SlashCommandBuilder().setName("setmorningchannel").setDescription("set this channel for Zeta 7AM greetings"),
     new SlashCommandBuilder().setName("schedulechannels").setDescription("show configured Zeta schedule channels"),
@@ -1457,7 +1469,7 @@ client.on(Events.MessageCreate, async msg => {
 \`zeta games\` — see all game modes
 \`zeta shop\` / \`zeta buy [item]\` / \`zeta use [item]\` — manage items
 \`zeta give @user [amount]\` — send coins
-\`zeta gamelb\` — global game leaderboard
+\`zeta gamelb [coins|level|wins|xp]\` — global game leaderboard
 
 **server**
 \`zeta afk [reason]\` — set yourself afk
@@ -1750,8 +1762,9 @@ Answer: [letter only, e.g. C]`
     return msg.reply(`sent **${amount}** zeta coins to <@${target.id}>`)
   }
 
-  if (lower === "zeta game leaderboard" || lower === "zeta gamelb" || lower === "zeta richest") {
-    return msg.reply(`**global zeta game leaderboard**\n${gameLeaderboard()}`)
+  const gameLeaderboardMatch = raw.match(/^zeta\s+(?:game\s+)?(?:leaderboard|gamelb|richest)(?:\s+(coins|level|wins|xp))?$/i)
+  if (gameLeaderboardMatch) {
+    return msg.reply(gameLeaderboard(gameLeaderboardMatch[1] || "coins"))
   }
 
   // extra fun commands
@@ -2126,7 +2139,7 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 
     if (commandName === "gamelb") {
-      return interaction.editReply(`**global zeta game leaderboard**\n${gameLeaderboard()}`)
+      return interaction.editReply(gameLeaderboard(interaction.options.getString("sort") || "coins"))
     }
 
     if (commandName === "roll") {

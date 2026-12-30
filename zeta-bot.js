@@ -2279,6 +2279,28 @@ client.on("shardDisconnect", event => {
   logError("Discord shard disconnected", null, { code: event?.code || "unknown", reason: event?.reason || "none" })
 })
 
+let shuttingDown = false
+
+async function shutdown(signal) {
+  if (shuttingDown) return
+  shuttingDown = true
+  console.log(`[Shutdown] received ${signal}`)
+  try {
+    saveGameData()
+    if (dbPool) await dbPool.end()
+    client.destroy()
+    console.log("[Shutdown] state saved and connections closed")
+  } catch (error) {
+    logError("Shutdown", error)
+    process.exitCode = 1
+  } finally {
+    process.exit()
+  }
+}
+
+process.once("SIGINT", () => { void shutdown("SIGINT") })
+process.once("SIGTERM", () => { void shutdown("SIGTERM") })
+
 console.log("Starting Zeta Discord login...")
 client.login(process.env.DISCORD_TOKEN_ZETA)
   .then(() => console.log("Zeta Discord login completed"))

@@ -452,9 +452,82 @@ function setGameCooldown(player, action) {
   player.cooldowns[action] = Date.now() + GAME_COOLDOWNS[action]
 }
 
+const GAME_VARIANTS = {
+  daily: [
+    "🎁 daily stash secured.",
+    "🌞 the daily reward delivery found you.",
+    "✨ your daily coins have spawned.",
+    "📬 today's little payout just arrived."
+  ],
+  work: [
+    "🛠️ you clocked in and {job}.",
+    "📋 another shift completed: you {job}.",
+    "💼 you survived work and {job}.",
+    "🔧 you put on the work hat and {job}."
+  ],
+  huntFail: [
+    "🏹 you tracked a {monster}, but it escaped with your dignity.",
+    "🐾 the {monster} outplayed you and vanished into the bushes.",
+    "🌲 you found a {monster}; the {monster} found a way to leave first.",
+    "⚔️ the hunt became a chase, and the {monster} won this round."
+  ],
+  huntWin: [
+    "🏹 you defeated a {monster}.",
+    "⚔️ the {monster} picked the wrong adventurer today.",
+    "🛡️ you outsmarted a {monster} and claimed the victory.",
+    "💥 the {monster} has been handled. mostly."
+  ],
+  adventureFail: [
+    "🗺️ the {place} humbled you.",
+    "🚪 the trip to {place} went terribly but educationally.",
+    "🧭 you returned from {place} with fewer coins and more lore.",
+    "🌩️ {place} was not prepared to be nice to you today."
+  ],
+  adventureWin: [
+    "🗺️ you cleared the {place}.",
+    "🏆 the expedition through {place} was a success.",
+    "✨ you conquered {place} and came back looking suspiciously heroic.",
+    "🚀 {place} has been explored, looted, and added to your legend."
+  ],
+  fish: [
+    "🎣 you pulled up a {catch}{rare}.",
+    "🌊 the water gave you a {catch}{rare}.",
+    "🐟 after a very dramatic wait, you caught a {catch}{rare}.",
+    "🪣 your fishing expedition returned with a {catch}{rare}."
+  ],
+  scavengeItem: [
+    "🔎 you searched {spot} and uncovered a **{item}**.",
+    "📦 a suspicious package was hiding {spot}: **{item}**.",
+    "✨ you rummaged around {spot} and found a **{item}**.",
+    "🧤 today's archive search paid off: **{item}** was waiting {spot}."
+  ],
+  scavengeCoins: [
+    "🔎 you searched {spot} and found loose coins.",
+    "🪙 {spot} had a few coins hiding in it.",
+    "📦 you checked {spot} and discovered an extremely legal coin stash.",
+    "✨ your search around {spot} turned up some forgotten change."
+  ],
+  beg: [
+    "🥺 you begged dramatically. everyone pretended not to hear you.",
+    "🫴 you deployed maximum puppy eyes.",
+    "🙇 you made your case to the universe.",
+    "💸 you begged with style and somehow left richer."
+  ],
+  begEmpty: [
+    "🥺 you begged dramatically. everyone pretended not to hear you.",
+    "🫠 you gave a passionate speech to an empty street. +**1** XP",
+    "🙇 you asked for help and received only character development. +**1** XP",
+    "🪙 the universe said no, but awarded pity XP instead. +**1** XP"
+  ]
+}
+
+function fillGameText(template, values) {
+  return template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "")
+}
+
 function gameRewardLine(player, coins, xp, leveled = 0) {
   const levelText = leveled ? `\nlevel up! now level **${player.level}**` : ""
-  return `+**${coins}** zeta coins, +**${xp}** XP${levelText}`
+  return `+**${coins}** zeta coins 🪙, +**${xp}** XP ✨${levelText}`
 }
 
 function gameProfile(user, displayName) {
@@ -516,7 +589,7 @@ function claimDailyReward(player) {
   const reward = addGameReward(player, coins, xp, 1000, 80)
   setGameCooldown(player, "daily")
   saveGameData()
-  return `daily claimed. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${randomItem(GAME_VARIANTS.daily)} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
 
 function doGameWork(player) {
@@ -529,7 +602,7 @@ function doGameWork(player) {
   player.works++
   setGameCooldown(player, "work")
   saveGameData()
-  return `you ${randomItem(jobs)}. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.work), { job: randomItem(jobs) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
 
 function doGameHunt(player) {
@@ -544,14 +617,14 @@ function doGameHunt(player) {
     const xp = 12
     const leveled = addGameXp(player, cleanGameNumber(xp, 0, 12, 0))
     saveGameData()
-    return `you hunted a ${randomItem(monsters)} and it got away. +**${xp}** XP${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+    return `${fillGameText(randomItem(GAME_VARIANTS.huntFail), { monster: randomItem(monsters) })} +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
   }
   const coins = 80 + Math.floor(Math.random() * 171)
   const xp = 35 + Math.floor(Math.random() * 36)
   const reward = addGameReward(player, coins, xp, 250, 70)
   player.wins = cleanGameNumber(player.wins + 1, 0, 1_000_000, 0)
   saveGameData()
-  return `you defeated a ${randomItem(monsters)}. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.huntWin), { monster: randomItem(monsters) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
 
 function doGameAdventure(player) {
@@ -574,14 +647,14 @@ function doGameAdventure(player) {
     const xp = 45
     const leveled = addGameXp(player, cleanGameNumber(xp, 0, 45, 0))
     saveGameData()
-    return `the ${randomItem(places)} humbled you. lost **${loss}** coins, +**${xp}** XP${saved ? "\na potion softened the disaster" : ""}${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+    return `${fillGameText(randomItem(GAME_VARIANTS.adventureFail), { place: randomItem(places) })} lost **${loss}** coins 🪙, +**${xp}** XP ✨${saved ? "\na potion softened the disaster" : ""}${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
   }
   const coins = 350 + Math.floor(Math.random() * 651)
   const xp = 100 + Math.floor(Math.random() * 101)
   const reward = addGameReward(player, coins, xp, 1000, 200)
   player.wins = cleanGameNumber(player.wins + 1, 0, 1_000_000, 0)
   saveGameData()
-  return `you cleared the ${randomItem(places)}. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.adventureWin), { place: randomItem(places) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
 
 function doGameFish(player) {
@@ -598,7 +671,8 @@ function doGameFish(player) {
   const reward = addGameReward(player, coins, xp, 350, 55)
   if (rare) player.wins = cleanGameNumber(player.wins + 1, 0, 1_000_000, 0)
   saveGameData()
-  return `you pulled up a ${randomItem(catches)}${rare ? "... wait, that's rare" : ""}${baited ? " with glowing bait" : ""}. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  const fishTag = `${rare ? "... wait, that's rare" : ""}${baited ? " with glowing bait" : ""}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.fish), { catch: randomItem(catches), rare: fishTag })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
 
 function doGameScavenge(player) {
@@ -614,13 +688,13 @@ function doGameScavenge(player) {
     const xp = 25
     const leveled = addGameXp(player, xp)
     saveGameData()
-    return `you searched ${randomItem(spots)} and found a **${GAME_ITEMS[itemId].name}**. +**${xp}** XP${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+    return `${fillGameText(randomItem(GAME_VARIANTS.scavengeItem), { spot: randomItem(spots), item: GAME_ITEMS[itemId].name })} +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
   }
   const coins = 25 + Math.floor(Math.random() * 86)
   const xp = 10 + Math.floor(Math.random() * 16)
   const reward = addGameReward(player, coins, xp, 110, 35)
   saveGameData()
-  return `you searched ${randomItem(spots)} and found loose coins. ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.scavengeCoins), { spot: randomItem(spots) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
 
 function doGameBeg(player) {
@@ -631,13 +705,13 @@ function doGameBeg(player) {
   const roll = Math.random()
   if (roll < 0.18) {
     saveGameData()
-    return "you begged dramatically. everyone pretended not to hear you. +**1** XP"
+    return randomItem(GAME_VARIANTS.begEmpty)
   }
   const coins = roll < 0.26 ? 20 + Math.floor(Math.random() * 21) : 2 + Math.floor(Math.random() * 7)
   const xp = 1 + Math.floor(Math.random() * 3)
   const reward = addGameReward(player, coins, xp, 40, 4)
   saveGameData()
-  return `you begged on the street corner and got **${reward.coins}** coins. +**${reward.xp}** XP${reward.leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.beg), { coins: reward.coins })} got **${reward.coins}** coins 🪙, +**${reward.xp}** XP ✨${reward.leveled ? `\nlevel up! now level **${player.level}**` : ""}`
 }
 
 function doGameSlots(player) {
@@ -655,8 +729,10 @@ function doGameSlots(player) {
   const leveled = addGameXp(player, xp)
   player.coins = cleanGameNumber(player.coins + payout, 0, GAME_MAX_COINS, 0)
   saveGameData()
-  const result = payout ? `won **${payout}**` : "lost the spin"
-  return `**[ ${reels.join(" | ")} ]**\n${result}. paid **${cost}** coins, +**${xp}** XP${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+  const result = payout
+    ? randomItem([`🎉 won **${payout}**`, `💰 hit a payout of **${payout}**`, `✨ the machine paid **${payout}**`])
+    : randomItem(["💸 lost the spin", "🫠 the reels chose violence", "🎰 no match this time"])
+  return `🎰 **[ ${reels.join(" | ")} ]**\n${result}. paid **${cost}** coins 🪙, +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
 }
 
 function useGameItem(player, itemId) {

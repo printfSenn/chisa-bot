@@ -2356,6 +2356,13 @@ async function shutdown(signal) {
 
 process.once("SIGINT", () => { void shutdown("SIGINT") })
 process.once("SIGTERM", () => { void shutdown("SIGTERM") })
+process.on("unhandledRejection", reason => {
+  logError("Unhandled promise rejection", reason)
+})
+process.on("uncaughtException", error => {
+  logError("Uncaught exception", error)
+  void shutdown("uncaughtException")
+})
 
 console.log("Starting Zeta Discord login...")
 client.login(process.env.DISCORD_TOKEN_ZETA)

@@ -475,7 +475,7 @@ function gameLootInventory(player) {
     .filter(([, count]) => count > 0)
     .map(([itemId, count]) => {
       const item = GAME_LOOT_ITEMS[itemId]
-      return `${item.emoji} **${item.name}** [${item.rarityName}] x${count} (\`${itemId}\`)`
+      return `${item.emoji} **${item.name}** [${item.rarityName}] x${count}`
     })
 }
 
@@ -521,7 +521,7 @@ function itemCatalogReply(user, page = 0) {
     const number = currentPage * pageSize + index + 1
     return {
       name: `${number}. ${item.emoji} ${item.name}`.slice(0, 256),
-      value: `\`${item.id}\` · ${item.category} · ${item.rarity} · chance **${formatItemChance(item.chance)}** · value **${item.value.toLocaleString()}** · owned **x${item.owned}**`.slice(0, 1024),
+      value: `${item.category} · ${item.rarity} · chance **${formatItemChance(item.chance)}** · value **${item.value.toLocaleString()}** · owned **x${item.owned}**`.slice(0, 1024),
       inline: false
     }
   })
@@ -762,7 +762,7 @@ function gameLeaderboard(mode = "coins") {
 }
 
 function shopText() {
-  return Object.entries(GAME_ITEMS).filter(([, item]) => !item.secret).map(([id, item]) => `${item.emoji} **${id}** — ${item.price.toLocaleString()} coins: ${item.description}`).join("\n")
+  return Object.values(GAME_ITEMS).filter(item => !item.secret).map(item => `${item.emoji} **${item.name}** — ${item.price.toLocaleString()} coins: ${item.description}`).join("\n")
 }
 
 function gameInventory(user, displayName) {
@@ -1023,8 +1023,13 @@ function buyGameItem(player, itemId) {
 }
 
 function sellGameLoot(player, itemId, requestedQuantity = null) {
-  const normalizedId = String(itemId || "").trim().toLowerCase()
-  if (normalizedId === "treasure_chest") {
+  const rawItem = String(itemId || "").trim().toLowerCase()
+  const normalizedName = rawItem.replace(/_/g, " ").replace(/\s+/g, " ")
+  const resolvedLootId = Object.prototype.hasOwnProperty.call(GAME_LOOT_ITEMS, rawItem)
+    ? rawItem
+    : Object.entries(GAME_LOOT_ITEMS).find(([, item]) => item.name.toLowerCase() === normalizedName)?.[0]
+  const normalizedId = resolvedLootId || normalizedName
+  if (normalizedId === "treasure_chest" || normalizedName === "treasure chest") {
     const availableChests = player.inventory.treasure_chest || 0
     if (!availableChests) return "you do not have a Treasure Chest"
     const quantity = requestedQuantity === null ? availableChests : cleanGameNumber(requestedQuantity, 1, availableChests, 0)
@@ -1043,7 +1048,7 @@ function sellGameLoot(player, itemId, requestedQuantity = null) {
     ? available
     : [[normalizedId, loot[normalizedId] || 0]]
   if (normalizedId !== "all" && !GAME_LOOT_ITEMS[normalizedId]) {
-    return `unknown loot item. use the id shown in \`zeta inventory\`, or sell everything with \`zeta sell all\``
+    return "unknown loot item. use its name from `zeta inventory`, or sell everything with `zeta sell all`"
   }
   if (selected.some(([, count]) => count <= 0)) return `you do not have any of that loot`
 
@@ -1626,7 +1631,7 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("shop").setDescription("see the zeta RPG shop"),
     new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Royal Flex Crown", value: "crown" }, { name: "Diamond Vault", value: "vault" })),
     new SlashCommandBuilder().setName("use").setDescription("use or inspect an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Treasure Chest", value: "treasure_chest" })),
-    new SlashCommandBuilder().setName("sell").setDescription("sell fish and scavenge loot for coins").addStringOption(o => o.setName("item").setDescription("loot id from inventory, or all").setRequired(true)).addIntegerOption(o => o.setName("quantity").setDescription("how many to sell").setRequired(false).setMinValue(1)),
+    new SlashCommandBuilder().setName("sell").setDescription("sell fish and scavenge loot for coins").addStringOption(o => o.setName("item").setDescription("item name or all").setRequired(true)).addIntegerOption(o => o.setName("quantity").setDescription("how many to sell").setRequired(false).setMinValue(1)),
     new SlashCommandBuilder().setName("givecoins").setDescription("give zeta coins to another user").addUserOption(o => o.setName("user").setDescription("who gets coins").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("how many coins").setRequired(true)),
     new SlashCommandBuilder().setName("gamelb").setDescription("global zeta game leaderboard").addStringOption(o => o.setName("sort").setDescription("sort by coins, level, wins, or XP").setRequired(false).addChoices({ name: "Coins", value: "coins" }, { name: "Level", value: "level" }, { name: "Wins", value: "wins" }, { name: "XP", value: "xp" })),
     new SlashCommandBuilder().setName("setrandomchannel").setDescription("set this channel for Zeta random messages"),
@@ -1831,7 +1836,7 @@ client.on(Events.MessageCreate, async msg => {
 \`zeta slots\` — gamble 25 coins on a spin
 \`zeta games\` — see all game modes
 \`zeta shop\` / \`zeta buy [item]\` / \`zeta use [item]\` — manage items
-\`zeta sell [loot-id|all] [quantity]\` — sell activity loot
+\`zeta sell [item-name|all] [quantity]\` — sell activity loot
 \`zeta give @user [amount]\` — send coins
 \`zeta gamelb [coins|level|wins|xp]\` — global game leaderboard
 
@@ -2130,11 +2135,12 @@ Answer: [letter only, e.g. C]`
   }
 
   if (lower.startsWith("zeta sell ")) {
-    const parts = raw.replace(/^zeta\s+sell\s+/i, "").trim().split(/\s+/)
-    const itemId = parts[0]?.toLowerCase()
-    const quantity = parts[1] ? Number(parts[1]) : null
+    const sellInput = raw.replace(/^zeta\s+sell\s+/i, "").trim()
+    const quantityMatch = sellInput.match(/\s+(\d+)$/)
+    const itemName = quantityMatch ? sellInput.slice(0, quantityMatch.index).trim() : sellInput
+    const quantity = quantityMatch ? Number(quantityMatch[1]) : null
     const player = getGamePlayer(msg.author)
-    return msg.reply(sellGameLoot(player, itemId, Number.isInteger(quantity) ? quantity : quantity === null ? null : 0))
+    return msg.reply(sellGameLoot(player, itemName, Number.isInteger(quantity) ? quantity : quantity === null ? null : 0))
   }
 
   const giveMatch = raw.match(/^zeta\s+(?:give|pay)\s+<@!?(\d+)>\s+(\d+)$/i)

@@ -1349,6 +1349,7 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("vibecheck").setDescription("zeta checks someone's vibe").addUserOption(o => o.setName("user").setDescription("who to vibe check").setRequired(false)),
     new SlashCommandBuilder().setName("avatar").setDescription("show a user avatar").addUserOption(o => o.setName("user").setDescription("whose avatar").setRequired(false)),
     new SlashCommandBuilder().setName("serverinfo").setDescription("quick server info from zeta"),
+    new SlashCommandBuilder().setName("stat").setDescription("see a game profile card with XP progress").addUserOption(o => o.setName("user").setDescription("whose stats").setRequired(false)),
     new SlashCommandBuilder().setName("balance").setDescription("see your global zeta coins and RPG stats").addUserOption(o => o.setName("user").setDescription("whose profile").setRequired(false)),
     new SlashCommandBuilder().setName("inventory").setDescription("see your game items and quantities").addUserOption(o => o.setName("user").setDescription("whose inventory").setRequired(false)),
     new SlashCommandBuilder().setName("cooldowns").setDescription("see your game cooldowns").addUserOption(o => o.setName("user").setDescription("whose cooldowns").setRequired(false)),
@@ -1554,6 +1555,7 @@ client.on(Events.MessageCreate, async msg => {
 
 **game**
 \`zeta balance\` / \`zeta profile\` — coins, level, inventory
+\`zeta stat\` — profile card with avatar and XP progress
 \`zeta inventory\` — show your items and quantities
 \`zeta cooldowns\` — see your game cooldowns
 \`zeta daily\` — daily global coins
@@ -1783,6 +1785,12 @@ Answer: [letter only, e.g. C]`
     const target = msg.mentions.users.first() || msg.author
     const targetMember = msg.guild?.members.cache.get(target.id)
     return msg.reply(gameProfile(target, targetMember?.displayName || target.username))
+  }
+
+  if (/^zeta\s+stat\b/.test(lower)) {
+    const target = msg.mentions.users.first() || msg.author
+    const targetMember = msg.guild?.members.cache.get(target.id)
+    return msg.reply({ embeds: [gameStatEmbed(target, targetMember?.displayName || target.username)] })
   }
 
   if (lower === "zeta inventory" || lower === "zeta inv") {
@@ -2170,6 +2178,12 @@ client.on(Events.InteractionCreate, async interaction => {
       const target = interaction.options.getUser("user") || user
       const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
       return interaction.editReply(gameProfile(target, targetMember?.displayName || target.username))
+    }
+
+    if (commandName === "stat") {
+      const target = interaction.options.getUser("user") || user
+      const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
+      return interaction.editReply({ embeds: [gameStatEmbed(target, targetMember?.displayName || target.username)] })
     }
 
     if (commandName === "inventory") {

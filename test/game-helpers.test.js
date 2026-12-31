@@ -1,6 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const { cleanGameNumber, xpNeeded, cooldownText, parseChoices, rollDice } = require("../lib/game-helpers")
+const { cleanGameNumber, xpNeeded, progressBar, cooldownText, parseChoices, rollDice } = require("../lib/game-helpers")
 
 test("cleanGameNumber clamps values and uses fallbacks", () => {
   assert.equal(cleanGameNumber(120, 0, 100), 100)
@@ -11,6 +11,12 @@ test("cleanGameNumber clamps values and uses fallbacks", () => {
 test("xpNeeded scales with level", () => {
   assert.equal(xpNeeded(1), 120)
   assert.equal(xpNeeded(10), 1200)
+})
+
+test("progressBar clamps progress and keeps a fixed width", () => {
+  assert.equal(progressBar(0, 100, 10), "▱▱▱▱▱▱▱▱▱▱")
+  assert.equal(progressBar(50, 100, 10), "▰▰▰▰▰▱▱▱▱▱")
+  assert.equal(progressBar(200, 100, 10), "▰▰▰▰▰▰▰▰▰▰")
 })
 
 test("cooldownText produces readable durations", () => {

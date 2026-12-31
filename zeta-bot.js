@@ -6,6 +6,7 @@ const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, Em
 const { evaluate: mathEvaluate } = require("mathjs")
 const { Pool } = require("pg")
 const { cleanGameNumber, xpNeeded, progressBar, cooldownText, parseChoices, rollDice } = require("./lib/game-helpers")
+const { GAME_LOOT_ITEMS, SECRET_SCAVENGE_CHANCE, pickLoot, pickChestLoot, lootLabel } = require("./lib/game-loot")
 
 const client = new Client({
   intents: [
@@ -175,6 +176,7 @@ const GAME_ITEMS = {
   energy: { name: "Energy Drink", emoji: "⚡", price: 100, description: "use it to cut active game cooldowns by 60 seconds" },
   bait: { name: "Glowing Bait", emoji: "🪱", price: 75, description: "automatically boosts your next fishing catch" },
   mystery: { name: "Mystery Box", emoji: "📦", price: 180, description: "open it for a random reward" },
+  treasure_chest: { name: "Treasure Chest", emoji: "🧰", price: 750_000, description: "open for high-tier loot and a very lucky cash roll", secret: true },
   crown: { name: "Royal Flex Crown", emoji: "👑", price: 100_000, description: "purely cosmetic. announces that you have too many coins", cosmetic: true },
   vault: { name: "Diamond Vault", emoji: "💎", price: 1_000_000, description: "purely cosmetic. an absurd wealth flex", cosmetic: true }
 }
@@ -297,7 +299,7 @@ function defaultPlayer(userId, username = "unknown") {
     slots: 0,
     begs: 0,
     wins: 0,
-    inventory: { potion: 0, charm: 0, energy: 0, bait: 0, mystery: 0, crown: 0, vault: 0 },
+    inventory: { potion: 0, charm: 0, energy: 0, bait: 0, mystery: 0, treasure_chest: 0, crown: 0, vault: 0, loot: {} },
     cooldowns: { daily: 0, work: 0, hunt: 0, adventure: 0, fish: 0, scavenge: 0, beg: 0 }
   }
 }
@@ -339,14 +341,20 @@ function sanitizeGamePlayer(raw) {
   player.slots = cleanGameNumber(player.slots, 0, 1_000_000, 0)
   player.begs = cleanGameNumber(player.begs, 0, 1_000_000, 0)
   player.wins = cleanGameNumber(player.wins, 0, 1_000_000, 0)
+  const loot = {}
+  for (const [itemId, count] of Object.entries(player.inventory?.loot || {})) {
+    if (GAME_LOOT_ITEMS[itemId]) loot[itemId] = cleanGameNumber(count, 0, 999, 0)
+  }
   player.inventory = {
     potion: cleanGameNumber(player.inventory?.potion, 0, 999, 0),
     charm: cleanGameNumber(player.inventory?.charm, 0, 999, 0),
     energy: cleanGameNumber(player.inventory?.energy, 0, 999, 0),
     bait: cleanGameNumber(player.inventory?.bait, 0, 999, 0),
     mystery: cleanGameNumber(player.inventory?.mystery, 0, 999, 0),
+    treasure_chest: cleanGameNumber(player.inventory?.treasure_chest, 0, 999, 0),
     crown: cleanGameNumber(player.inventory?.crown, 0, 999, 0),
-    vault: cleanGameNumber(player.inventory?.vault, 0, 999, 0)
+    vault: cleanGameNumber(player.inventory?.vault, 0, 999, 0),
+    loot
   }
   const maxNow = Date.now() + Math.max(...Object.values(GAME_COOLDOWNS))
   player.cooldowns = {
@@ -450,6 +458,22 @@ function checkGameCooldown(player, action) {
 
 function setGameCooldown(player, action) {
   player.cooldowns[action] = Date.now() + GAME_COOLDOWNS[action]
+}
+
+function grantGameLoot(player, activity) {
+  const item = pickLoot(activity)
+  if (!item) return null
+  player.inventory.loot[item.id] = cleanGameNumber((player.inventory.loot[item.id] || 0) + 1, 0, 999, 0)
+  return item
+}
+
+function gameLootInventory(player) {
+  return Object.entries(player.inventory.loot || {})
+    .filter(([, count]) => count > 0)
+    .map(([itemId, count]) => {
+      const item = GAME_LOOT_ITEMS[itemId]
+      return `${item.emoji} **${item.name}** [${item.rarityName}] x${count} (\`${itemId}\`)`
+    })
 }
 
 const GAME_VARIANTS = {
@@ -622,7 +646,10 @@ function gameRewardLine(player, coins, xp, leveled = 0) {
 
 function gameProfile(user, displayName) {
   const player = getGamePlayer(user)
-  const inv = Object.entries(player.inventory).filter(([, count]) => count > 0).map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`).join(", ") || "empty"
+  const regularItems = Object.entries(player.inventory)
+    .filter(([item, count]) => item !== "loot" && count > 0)
+    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`)
+  const inv = [...regularItems, ...gameLootInventory(player)].join(", ") || "empty"
   return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nwork: **${player.works}** | fish: **${player.fish}** | scavenge: **${player.scavenges}** | beg: **${player.begs}**\nhunts: **${player.hunts}** | adventures: **${player.adventures}** | slots: **${player.slots}** | wins: **${player.wins}**\ninventory: ${inv}`
 }
 
@@ -632,9 +659,9 @@ function gameStatEmbed(user, displayName) {
   const progress = needed ? Math.min(player.xp / needed, 1) : 1
   const xpBar = progressBar(player.xp, needed)
   const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
-  const inventory = Object.entries(player.inventory)
-    .filter(([, count]) => count > 0)
-    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`)
+  const inventory = [...Object.entries(player.inventory)
+    .filter(([item, count]) => item !== "loot" && count > 0)
+    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`), ...gameLootInventory(player)]
     .join(" · ") || "empty"
 
   return new EmbedBuilder()
@@ -671,15 +698,17 @@ function gameLeaderboard(mode = "coins") {
 }
 
 function shopText() {
-  return Object.entries(GAME_ITEMS).map(([id, item]) => `${item.emoji} **${id}** — ${item.price.toLocaleString()} coins: ${item.description}`).join("\n")
+  return Object.entries(GAME_ITEMS).filter(([, item]) => !item.secret).map(([id, item]) => `${item.emoji} **${id}** — ${item.price.toLocaleString()} coins: ${item.description}`).join("\n")
 }
 
 function gameInventory(user, displayName) {
   const player = getGamePlayer(user)
   const items = Object.entries(player.inventory)
-    .filter(([, count]) => count > 0)
+    .filter(([item, count]) => item !== "loot" && count > 0)
     .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} **${GAME_ITEMS[item]?.name || item}** x${count}`)
-  return `**${displayName}'s inventory**\n${items.length ? items.join("\n") : "empty. visit the shop if you want shiny problems"}`
+  const loot = gameLootInventory(player)
+  const allItems = [...items, ...loot]
+  return `**${displayName}'s inventory**\n${allItems.length ? allItems.join("\n") : "empty. visit the shop if you want shiny problems"}`
 }
 
 function gameCooldownStatus(user, displayName) {
@@ -785,10 +814,11 @@ function doGameFish(player) {
   player.fish++
   setGameCooldown(player, "fish")
   const reward = addGameReward(player, coins, xp, 350, 55)
+  const loot = grantGameLoot(player, "fish")
   if (rare) player.wins = cleanGameNumber(player.wins + 1, 0, 1_000_000, 0)
   saveGameData()
   const fishTag = `${rare ? "... wait, that's rare" : ""}${baited ? " with glowing bait" : ""}`
-  return `${fillGameText(randomItem(GAME_VARIANTS.fish), { catch: randomItem(catches), rare: fishTag })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.fish), { catch: randomItem(catches), rare: fishTag })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}\nfound ${lootLabel(loot)}`
 }
 
 function doGameScavenge(player) {
@@ -797,6 +827,14 @@ function doGameScavenge(player) {
   const spots = ["under the vending machine", "behind the old server", "inside a forgotten drawer", "near the cursed printer"]
   player.scavenges++
   setGameCooldown(player, "scavenge")
+  if (Math.random() < SECRET_SCAVENGE_CHANCE) {
+    player.inventory.treasure_chest = cleanGameNumber(player.inventory.treasure_chest + 1, 0, 999, 0)
+    const xp = 100
+    const leveled = addGameXp(player, xp)
+    saveGameData()
+    return `🧰 secret find! you searched ${randomItem(spots)} and discovered a **Treasure Chest**. +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+  }
+  const loot = grantGameLoot(player, "scavenge")
   const roll = Math.random()
   if (roll < 0.12) {
     const itemId = Math.random() < 0.5 ? "potion" : "charm"
@@ -804,13 +842,13 @@ function doGameScavenge(player) {
     const xp = 25
     const leveled = addGameXp(player, xp)
     saveGameData()
-    return `${fillGameText(randomItem(GAME_VARIANTS.scavengeItem), { spot: randomItem(spots), item: GAME_ITEMS[itemId].name })} +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+    return `${fillGameText(randomItem(GAME_VARIANTS.scavengeItem), { spot: randomItem(spots), item: GAME_ITEMS[itemId].name })}\nfound ${lootLabel(loot)}\n+**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
   }
   const coins = 25 + Math.floor(Math.random() * 86)
   const xp = 10 + Math.floor(Math.random() * 16)
   const reward = addGameReward(player, coins, xp, 110, 35)
   saveGameData()
-  return `${fillGameText(randomItem(GAME_VARIANTS.scavengeCoins), { spot: randomItem(spots) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.scavengeCoins), { spot: randomItem(spots) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}\nfound ${lootLabel(loot)}`
 }
 
 function doGameBeg(player) {
@@ -857,6 +895,19 @@ function useGameItem(player, itemId) {
   if (player.inventory[itemId] <= 0) return `you do not have a **${item.name}**`
   if (item.cosmetic) return `${item.emoji} **${item.name}** is already doing its job. show off with \`zeta balance\``
 
+  if (itemId === "treasure_chest") {
+    player.inventory.treasure_chest--
+    const loot = pickChestLoot()
+    const cashChange = Math.floor(item.price * (-0.5 + Math.random() * 2.5))
+    player.coins = cleanGameNumber(player.coins + cashChange, 0, GAME_MAX_COINS, 0)
+    player.inventory.loot[loot.id] = cleanGameNumber((player.inventory.loot[loot.id] || 0) + 1, 0, 999, 0)
+    saveGameData()
+    const cashText = cashChange >= 0
+      ? `found **${cashChange.toLocaleString()}** coins 🪙`
+      : `lost **${Math.abs(cashChange).toLocaleString()}** coins 🪙`
+    return `🧰 the Treasure Chest opened and gave you ${lootLabel(loot)}\n${cashText}`
+  }
+
   if (itemId === "energy") {
     const now = Date.now()
     const actions = ["work", "hunt", "adventure", "fish", "scavenge"]
@@ -892,17 +943,66 @@ function useGameItem(player, itemId) {
 }
 
 function gameModeText() {
-  return "**zeta game modes**\n`work` 10m: safe coins\n`hunt` 5m: fight monsters\n`adventure` 20m: high risk, high reward\n`fish` 3m: catch rare loot\n`scavenge` 2m: find coins or items\n`beg` 10s: beg for a tiny payout\n`slots`: spend 25 coins for a gamble\n`daily`: claim the daily reward\n`shop` / `buy` / `use`: manage items\n`balance`: see stats and inventory"
+  return "**zeta game modes**\n`work` 10m: safe coins\n`hunt` 5m: fight monsters\n`adventure` 20m: high risk, high reward\n`fish` 3m: catch rare loot and XP\n`scavenge` 2m: find coins, loot, and XP\n`beg` 10s: beg for a tiny payout\n`slots`: spend 25 coins for a gamble\n`daily`: claim the daily reward\n`shop` / `buy` / `use` / `sell`: manage items and loot\n`balance`: see stats and inventory"
 }
 
 function buyGameItem(player, itemId) {
   const item = GAME_ITEMS[itemId]
   if (!item) return `unknown item. try: ${Object.keys(GAME_ITEMS).join(", ")}`
+  if (item.secret) return `${item.emoji} **${item.name}** can only be found through secret scavenge luck`
   if (player.coins < item.price) return `you need **${item.price}** coins for ${item.name}, but you only have **${player.coins}**`
   player.coins = cleanGameNumber(player.coins - item.price, 0, GAME_MAX_COINS, 0)
   player.inventory[itemId] = cleanGameNumber((player.inventory[itemId] || 0) + 1, 0, 999, 0)
   saveGameData()
   return `bought ${item.emoji} **${item.name}** for **${item.price.toLocaleString()}** coins`
+}
+
+function sellGameLoot(player, itemId, requestedQuantity = null) {
+  const normalizedId = String(itemId || "").trim().toLowerCase()
+  if (normalizedId === "treasure_chest") {
+    const availableChests = player.inventory.treasure_chest || 0
+    if (!availableChests) return "you do not have a Treasure Chest"
+    const quantity = requestedQuantity === null ? availableChests : cleanGameNumber(requestedQuantity, 1, availableChests, 0)
+    if (!quantity) return "quantity must be at least 1"
+    player.inventory.treasure_chest -= quantity
+    const coins = GAME_ITEMS.treasure_chest.price * quantity
+    player.coins = cleanGameNumber(player.coins + coins, 0, GAME_MAX_COINS, 0)
+    saveGameData()
+    return `sold 🧰 Treasure Chest x${quantity} for **${coins.toLocaleString()}** coins 🪙`
+  }
+  const loot = player.inventory.loot || {}
+  const available = Object.entries(loot).filter(([, count]) => count > 0)
+  if (!available.length) return "your loot bag is empty. go fish or scavenge first"
+
+  const selected = normalizedId === "all"
+    ? available
+    : [[normalizedId, loot[normalizedId] || 0]]
+  if (normalizedId !== "all" && !GAME_LOOT_ITEMS[normalizedId]) {
+    return `unknown loot item. use the id shown in \`zeta inventory\`, or sell everything with \`zeta sell all\``
+  }
+  if (selected.some(([, count]) => count <= 0)) return `you do not have any of that loot`
+
+  const quantity = requestedQuantity === null || normalizedId === "all"
+    ? null
+    : cleanGameNumber(requestedQuantity, 1, selected[0][1], 0)
+  if (requestedQuantity !== null && normalizedId !== "all" && !quantity) return "quantity must be at least 1"
+
+  let soldCoins = 0
+  let soldCount = 0
+  const soldItems = []
+  for (const [lootId, count] of selected) {
+    const amount = quantity === null ? count : quantity
+    const item = GAME_LOOT_ITEMS[lootId]
+    soldCoins += item.value * amount
+    soldCount += amount
+    loot[lootId] = count - amount
+    soldItems.push(`${item.emoji} ${item.name} x${amount}`)
+  }
+  const before = player.coins
+  player.coins = cleanGameNumber(player.coins + soldCoins, 0, GAME_MAX_COINS, 0)
+  const actualCoins = player.coins - before
+  saveGameData()
+  return `sold ${soldItems.join(", ")} for **${actualCoins.toLocaleString()}** coins 🪙 (${soldCount} item${soldCount === 1 ? "" : "s"})`
 }
 
 loadGameData()
@@ -1454,7 +1554,8 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("games").setDescription("see available Zeta game modes"),
     new SlashCommandBuilder().setName("shop").setDescription("see the zeta RPG shop"),
     new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Royal Flex Crown", value: "crown" }, { name: "Diamond Vault", value: "vault" })),
-    new SlashCommandBuilder().setName("use").setDescription("use or inspect an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" })),
+    new SlashCommandBuilder().setName("use").setDescription("use or inspect an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Treasure Chest", value: "treasure_chest" })),
+    new SlashCommandBuilder().setName("sell").setDescription("sell fish and scavenge loot for coins").addStringOption(o => o.setName("item").setDescription("loot id from inventory, or all").setRequired(true)).addIntegerOption(o => o.setName("quantity").setDescription("how many to sell").setRequired(false).setMinValue(1)),
     new SlashCommandBuilder().setName("givecoins").setDescription("give zeta coins to another user").addUserOption(o => o.setName("user").setDescription("who gets coins").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("how many coins").setRequired(true)),
     new SlashCommandBuilder().setName("gamelb").setDescription("global zeta game leaderboard").addStringOption(o => o.setName("sort").setDescription("sort by coins, level, wins, or XP").setRequired(false).addChoices({ name: "Coins", value: "coins" }, { name: "Level", value: "level" }, { name: "Wins", value: "wins" }, { name: "XP", value: "xp" })),
     new SlashCommandBuilder().setName("setrandomchannel").setDescription("set this channel for Zeta random messages"),
@@ -1658,6 +1759,7 @@ client.on(Events.MessageCreate, async msg => {
 \`zeta slots\` — gamble 25 coins on a spin
 \`zeta games\` — see all game modes
 \`zeta shop\` / \`zeta buy [item]\` / \`zeta use [item]\` — manage items
+\`zeta sell [loot-id|all] [quantity]\` — sell activity loot
 \`zeta give @user [amount]\` — send coins
 \`zeta gamelb [coins|level|wins|xp]\` — global game leaderboard
 
@@ -1949,6 +2051,14 @@ Answer: [letter only, e.g. C]`
     const itemId = raw.replace(/^zeta\s+use\s+/i, "").trim().toLowerCase()
     const player = getGamePlayer(msg.author)
     return msg.reply(useGameItem(player, itemId))
+  }
+
+  if (lower.startsWith("zeta sell ")) {
+    const parts = raw.replace(/^zeta\s+sell\s+/i, "").trim().split(/\s+/)
+    const itemId = parts[0]?.toLowerCase()
+    const quantity = parts[1] ? Number(parts[1]) : null
+    const player = getGamePlayer(msg.author)
+    return msg.reply(sellGameLoot(player, itemId, Number.isInteger(quantity) ? quantity : quantity === null ? null : 0))
   }
 
   const giveMatch = raw.match(/^zeta\s+(?:give|pay)\s+<@!?(\d+)>\s+(\d+)$/i)
@@ -2344,6 +2454,11 @@ client.on(Events.InteractionCreate, async interaction => {
     if (commandName === "use") {
       const player = getGamePlayer(user)
       return interaction.editReply(useGameItem(player, interaction.options.getString("item")))
+    }
+
+    if (commandName === "sell") {
+      const player = getGamePlayer(user)
+      return interaction.editReply(sellGameLoot(player, interaction.options.getString("item"), interaction.options.getInteger("quantity")))
     }
 
     if (commandName === "givecoins") {

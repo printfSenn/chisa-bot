@@ -2,7 +2,7 @@ require('dotenv').config()
 const fs = require("fs")
 const path = require("path")
 const crypto = require("crypto")
-const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require("discord.js")
+const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js")
 const { evaluate: mathEvaluate } = require("mathjs")
 const { Pool } = require("pg")
 const { cleanGameNumber, xpNeeded, progressBar, cooldownText, parseChoices, rollDice } = require("./lib/game-helpers")
@@ -477,6 +477,63 @@ function gameLootInventory(player) {
       const item = GAME_LOOT_ITEMS[itemId]
       return `${item.emoji} **${item.name}** [${item.rarityName}] x${count} (\`${itemId}\`)`
     })
+}
+
+function formatItemChance(chance) {
+  if (chance === null) return "shop item"
+  if (chance < 0.001) return `${(chance * 100).toFixed(3)}%`
+  if (chance < 0.01) return `${(chance * 100).toFixed(2)}%`
+  return `${(chance * 100).toFixed(1)}%`
+}
+
+function itemCatalog(player) {
+  const shopItems = Object.entries(GAME_ITEMS).map(([id, item]) => ({
+    id,
+    name: item.name,
+    emoji: item.emoji,
+    rarity: item.secret ? "Secret" : "Shop",
+    category: item.secret ? "secret scavenge" : "shop",
+    chance: item.secret ? SECRET_SCAVENGE_CHANCE : null,
+    value: item.price,
+    owned: player.inventory[id] || 0
+  }))
+  const lootItems = Object.values(GAME_LOOT_ITEMS).map(item => ({
+    id: item.id,
+    name: item.name,
+    emoji: item.emoji,
+    rarity: item.rarityName,
+    category: item.activity,
+    chance: item.dropChance,
+    value: item.value,
+    owned: player.inventory.loot[item.id] || 0
+  }))
+  return [...shopItems, ...lootItems]
+}
+
+function itemCatalogReply(user, page = 0) {
+  const player = getGamePlayer(user)
+  const items = itemCatalog(player)
+  const pageSize = 8
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize))
+  const currentPage = Math.min(Math.max(Number(page) || 0, 0), totalPages - 1)
+  const visible = items.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+  const lines = visible.map((item, index) => {
+    const number = currentPage * pageSize + index + 1
+    return `**${number}. ${item.emoji} ${item.name}**\n\`${item.id}\` · ${item.category} · ${item.rarity} · chance **${formatItemChance(item.chance)}** · value **${item.value.toLocaleString()}** · owned **x${item.owned}**`
+  })
+  const categoryCounts = ["fish", "hunt", "scavenge"].map(activity => `${activity} ${Object.values(GAME_LOOT_ITEMS).filter(item => item.activity === activity).length}`).join(" · ")
+  const embed = new EmbedBuilder()
+    .setColor(0x7c83fd)
+    .setTitle("Zeta item catalog")
+    .setDescription(`Page **${currentPage + 1}/${totalPages}** · **${items.length}** total items\nLoot pools: ${categoryCounts}\nEach rarity chance is split evenly across its items.`)
+    .addFields({ name: "Items", value: lines.join("\n\n") || "no items" })
+    .setFooter({ text: "Use /inventory to see only what you own" })
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`items_page:${user.id}:${currentPage - 1}`).setLabel("Previous").setStyle(ButtonStyle.Secondary).setDisabled(currentPage === 0),
+    new ButtonBuilder().setCustomId(`items_page:${user.id}:${currentPage + 1}`).setLabel("Next").setStyle(ButtonStyle.Primary).setDisabled(currentPage >= totalPages - 1),
+    new ButtonBuilder().setCustomId(`items_close:${user.id}`).setLabel("Close").setStyle(ButtonStyle.Danger)
+  )
+  return { embeds: [embed], components: [row] }
 }
 
 const GAME_VARIANTS = {
@@ -1551,6 +1608,7 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("stat").setDescription("see a game profile card with XP progress").addUserOption(o => o.setName("user").setDescription("whose stats").setRequired(false)),
     new SlashCommandBuilder().setName("balance").setDescription("see your global zeta coins and RPG stats").addUserOption(o => o.setName("user").setDescription("whose profile").setRequired(false)),
     new SlashCommandBuilder().setName("inventory").setDescription("see your game items and quantities").addUserOption(o => o.setName("user").setDescription("whose inventory").setRequired(false)),
+    new SlashCommandBuilder().setName("items").setDescription("browse all game items, chances, and owned counts"),
     new SlashCommandBuilder().setName("cooldowns").setDescription("see your game cooldowns").addUserOption(o => o.setName("user").setDescription("whose cooldowns").setRequired(false)),
     new SlashCommandBuilder().setName("daily").setDescription("claim daily zeta coins"),
     new SlashCommandBuilder().setName("work").setDescription("work a silly job for zeta coins"),
@@ -1757,6 +1815,7 @@ client.on(Events.MessageCreate, async msg => {
 \`zeta balance\` / \`zeta profile\` — coins, level, inventory
 \`zeta stat\` — profile card with avatar and XP progress
 \`zeta inventory\` — show your items and quantities
+\`zeta items\` — browse item list, chances, and owned counts
 \`zeta cooldowns\` — see your game cooldowns
 \`zeta daily\` — daily global coins
 \`zeta work\` — earn coins every 10 min
@@ -1998,6 +2057,10 @@ Answer: [letter only, e.g. C]`
     return msg.reply(gameInventory(msg.author, msgDisplayName))
   }
 
+  if (lower === "zeta items" || lower === "zeta itemlist") {
+    return msg.reply(itemCatalogReply(msg.author))
+  }
+
   if (lower === "zeta cooldowns" || lower === "zeta cd") {
     return msg.reply(gameCooldownStatus(msg.author, msgDisplayName))
   }
@@ -2173,6 +2236,17 @@ Answer: [letter only, e.g. C]`
 })
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isButton()) {
+    const pageMatch = interaction.customId.match(/^items_page:(\d+):(\d+)$/)
+    const closeMatch = interaction.customId.match(/^items_close:(\d+)$/)
+    const ownerId = pageMatch?.[1] || closeMatch?.[1]
+    if (!ownerId) return
+    if (interaction.user.id !== ownerId) {
+      return interaction.reply({ content: "this item catalog belongs to someone else", ephemeral: true })
+    }
+    if (closeMatch) return interaction.update({ content: "item catalog closed", embeds: [], components: [] })
+    return interaction.update(itemCatalogReply(interaction.user, Number(pageMatch[2])))
+  }
   if (!interaction.isChatInputCommand()) return
   const commandName = interaction.commandName
   console.log(`[Interaction] /${commandName} from ${interaction.user.tag}`)
@@ -2399,6 +2473,10 @@ client.on(Events.InteractionCreate, async interaction => {
       const target = interaction.options.getUser("user") || user
       const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
       return interaction.editReply(gameInventory(target, targetMember?.displayName || target.username))
+    }
+
+    if (commandName === "items") {
+      return interaction.editReply(itemCatalogReply(user))
     }
 
     if (commandName === "cooldowns") {

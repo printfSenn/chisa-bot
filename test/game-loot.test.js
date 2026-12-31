@@ -32,6 +32,12 @@ test("secret scavenge chance and chest loot stay rare and high tier", () => {
   for (let i = 0; i < 20; i++) assert.ok(["epic", "legendary", "mythic"].includes(pickChestLoot(() => i / 20).rarity))
 })
 
+test("each loot item has the rarity chance split across its pool", () => {
+  assert.ok(Math.abs(GAME_LOOT_ITEMS.fish_common_silver_sardine.dropChance - 0.055) < Number.EPSILON)
+  assert.ok(Math.abs(GAME_LOOT_ITEMS.scavenge_mythic_zeta_plushie.dropChance - 0.005) < Number.EPSILON)
+  assert.ok(Math.abs(GAME_LOOT_ITEMS.hunt_epic_chimera_crest.dropChance - 0.055 / 3) < Number.EPSILON)
+})
+
 test("pickLoot respects weighted rarity boundaries", () => {
   assert.equal(pickLoot("fish", () => 0).rarity, "common")
   assert.equal(pickLoot("fish", () => 0.56).rarity, "uncommon")

@@ -457,67 +457,157 @@ const GAME_VARIANTS = {
     "🎁 daily stash secured.",
     "🌞 the daily reward delivery found you.",
     "✨ your daily coins have spawned.",
-    "📬 today's little payout just arrived."
+    "📬 today's little payout just arrived.",
+    "☀️ you checked in and the coin fairy did her job.",
+    "🧾 today's allowance has been approved by the tiny economy department.",
+    "🎉 free coins acquired. capitalism is briefly tolerable.",
+    "🌟 the daily treasure chest has chosen you.",
+    "🪙 your daily coin shipment arrived with suspicious efficiency.",
+    "🎊 the calendar clicked over and delivered a little bonus."
   ],
   work: [
     "🛠️ you clocked in and {job}.",
     "📋 another shift completed: you {job}.",
     "💼 you survived work and {job}.",
-    "🔧 you put on the work hat and {job}."
+    "🔧 you put on the work hat and {job}.",
+    "🧑‍💻 you pretended to be productive and {job}.",
+    "📎 the paperwork feared you, so you {job}.",
+    "☕ fueled by questionable coffee, you {job}.",
+    "🏢 the shift was weird, but you still {job}.",
+    "⏰ you showed up, did the thing, and {job}.",
+    "🧾 the job description did not mention this, but you {job}."
   ],
   huntFail: [
     "🏹 you tracked a {monster}, but it escaped with your dignity.",
     "🐾 the {monster} outplayed you and vanished into the bushes.",
     "🌲 you found a {monster}; the {monster} found a way to leave first.",
-    "⚔️ the hunt became a chase, and the {monster} won this round."
+    "⚔️ the hunt became a chase, and the {monster} won this round.",
+    "🕳️ the {monster} used a suspicious shortcut and got away.",
+    "😔 you almost had the {monster}, then the universe pressed undo.",
+    "🌫️ the {monster} disappeared before you could deliver the cool finishing line.",
+    "📢 local news: a {monster} remains undefeated after escaping you.",
+    "🦶 you followed the {monster} for ten minutes and somehow ended up lost.",
+    "🎬 the {monster} escaped during the dramatic part of the hunt."
   ],
   huntWin: [
     "🏹 you defeated a {monster}.",
     "⚔️ the {monster} picked the wrong adventurer today.",
     "🛡️ you outsmarted a {monster} and claimed the victory.",
-    "💥 the {monster} has been handled. mostly."
+    "💥 the {monster} has been handled. mostly.",
+    "🌟 you turned the {monster} into a very profitable anecdote.",
+    "🔥 the {monster} challenged you and immediately regretted it.",
+    "🎯 clean hit. the {monster} is now part of your win count.",
+    "👑 you walked away from the {monster} looking annoyingly competent.",
+    "🏅 the {monster} has been defeated and your ego has been upgraded.",
+    "📸 victory photo taken with the defeated {monster}. very professional."
   ],
   adventureFail: [
     "🗺️ the {place} humbled you.",
     "🚪 the trip to {place} went terribly but educationally.",
     "🧭 you returned from {place} with fewer coins and more lore.",
-    "🌩️ {place} was not prepared to be nice to you today."
+    "🌩️ {place} was not prepared to be nice to you today.",
+    "🧳 you visited {place} and paid the tourist tax in pure suffering.",
+    "💀 {place} gave you a story to tell and an empty wallet.",
+    "🌀 the {place} experience was memorable for all the wrong reasons.",
+    "🚧 expedition report: {place} is still rude.",
+    "🪤 you stepped into {place} and every trap recognized your name.",
+    "📉 {place} turned your grand adventure into a budget-cut episode."
   ],
   adventureWin: [
     "🗺️ you cleared the {place}.",
     "🏆 the expedition through {place} was a success.",
     "✨ you conquered {place} and came back looking suspiciously heroic.",
-    "🚀 {place} has been explored, looted, and added to your legend."
+    "🚀 {place} has been explored, looted, and added to your legend.",
+    "🌌 you came back from {place} with treasure and main character energy.",
+    "🎒 the {place} expedition went better than anyone reasonably expected.",
+    "🧭 you mapped {place}, found the good loot, and avoided most disasters.",
+    "👑 another glorious chapter has been added to your {place} saga.",
+    "🥇 you explored {place} and left it noticeably less mysterious.",
+    "💎 {place} tried to keep its treasure, but you negotiated aggressively."
   ],
   fish: [
     "🎣 you pulled up a {catch}{rare}.",
     "🌊 the water gave you a {catch}{rare}.",
     "🐟 after a very dramatic wait, you caught a {catch}{rare}.",
-    "🪣 your fishing expedition returned with a {catch}{rare}."
+    "🪣 your fishing expedition returned with a {catch}{rare}.",
+    "🌙 something tugged the line, and it turned out to be a {catch}{rare}.",
+    "🫧 the pond revealed a {catch}{rare} after judging you for a while.",
+    "⚓ your hook came back with a {catch}{rare} attached.",
+    "🐠 congratulations, the water has surrendered a {catch}{rare}.",
+    "🌧️ rain, patience, and one lucky cast produced a {catch}{rare}.",
+    "🎣 the fishing gods accepted your offering and sent a {catch}{rare}."
   ],
   scavengeItem: [
     "🔎 you searched {spot} and uncovered a **{item}**.",
     "📦 a suspicious package was hiding {spot}: **{item}**.",
     "✨ you rummaged around {spot} and found a **{item}**.",
-    "🧤 today's archive search paid off: **{item}** was waiting {spot}."
+    "🧤 today's archive search paid off: **{item}** was waiting {spot}.",
+    "🪄 you checked {spot} and somehow manifested a **{item}**.",
+    "🧰 the loot gremlin left a **{item}** near {spot}.",
+    "🎒 your search route through {spot} ended with a shiny **{item}**.",
+    "👀 you noticed something suspicious at {spot}: a **{item}**.",
+    "🧭 your instincts pointed at {spot}, where a **{item}** was waiting.",
+    "🎁 {spot} contained a surprise, and the surprise was a **{item}**."
   ],
   scavengeCoins: [
     "🔎 you searched {spot} and found loose coins.",
     "🪙 {spot} had a few coins hiding in it.",
     "📦 you checked {spot} and discovered an extremely legal coin stash.",
-    "✨ your search around {spot} turned up some forgotten change."
+    "✨ your search around {spot} turned up some forgotten change.",
+    "🧤 you dug through {spot} and found coins that were minding their own business.",
+    "💡 a clever search of {spot} revealed a tiny payday.",
+    "🕵️ you investigated {spot} and arrested some loose coins.",
+    "🏦 {spot} was apparently a bank, if you lower your standards enough.",
+    "🔦 you shined a light around {spot} and found a few neglected coins.",
+    "🧲 the magnetic pull of free money led you straight to {spot}."
   ],
   beg: [
     "🥺 you begged dramatically. everyone pretended not to hear you.",
     "🫴 you deployed maximum puppy eyes.",
     "🙇 you made your case to the universe.",
-    "💸 you begged with style and somehow left richer."
+    "💸 you begged with style and somehow left richer.",
+    "🐶 you activated the sad little face technique.",
+    "🎭 you delivered a performance worthy of a tiny donation.",
+    "📣 you announced your financial crisis to the nearest stranger.",
+    "🧎 you bowed before the economy and it showed a little mercy.",
+    "🫡 you asked politely, dramatically, and with excellent timing.",
+    "🎤 you performed a one-person charity appeal on the sidewalk."
   ],
   begEmpty: [
     "🥺 you begged dramatically. everyone pretended not to hear you.",
     "🫠 you gave a passionate speech to an empty street. +**1** XP",
     "🙇 you asked for help and received only character development. +**1** XP",
-    "🪙 the universe said no, but awarded pity XP instead. +**1** XP"
+    "🪙 the universe said no, but awarded pity XP instead. +**1** XP",
+    "🫥 you begged so quietly that even the wind missed it. +**1** XP",
+    "📉 your begging campaign raised zero coins and one lesson. +**1** XP",
+    "🚫 the donation box is closed, but your XP account is not. +**1** XP",
+    "🌧️ the street offered rain, silence, and exactly one XP. +**1** XP",
+    "🪦 your wallet stayed empty, but your tragic backstory got stronger. +**1** XP",
+    "📚 no one donated, so you gained experience the hard way. +**1** XP"
+  ],
+  slotsWin: [
+    "🎉 won **{payout}**",
+    "💰 hit a payout of **{payout}**",
+    "✨ the machine paid **{payout}**",
+    "👑 the reels bowed and paid **{payout}**",
+    "🤑 somehow the gambling machine likes you. **{payout}** coins",
+    "🌟 jackpot-adjacent behavior: **{payout}**",
+    "🎊 the symbols aligned just enough to pay **{payout}**",
+    "🏆 you bullied the reels into giving you **{payout}**",
+    "💫 the machine blinked first and handed over **{payout}**",
+    "🥳 a tiny casino miracle occurred: **{payout}**"
+  ],
+  slotsLoss: [
+    "💸 lost the spin",
+    "🫠 the reels chose violence",
+    "🎰 no match this time",
+    "😔 the machine accepted your donation",
+    "🪦 your coins died bravely on the reels",
+    "📉 the slot machine said absolutely not",
+    "🫥 the reels saw your hopes and kept spinning",
+    "🚪 the jackpot was home, apparently",
+    "🧾 congratulations, you purchased a valuable lesson",
+    "🛑 the reels have declined your application for wealth"
   ]
 }
 
@@ -756,8 +846,8 @@ function doGameSlots(player) {
   player.coins = cleanGameNumber(player.coins + payout, 0, GAME_MAX_COINS, 0)
   saveGameData()
   const result = payout
-    ? randomItem([`🎉 won **${payout}**`, `💰 hit a payout of **${payout}**`, `✨ the machine paid **${payout}**`])
-    : randomItem(["💸 lost the spin", "🫠 the reels chose violence", "🎰 no match this time"])
+    ? fillGameText(randomItem(GAME_VARIANTS.slotsWin), { payout })
+    : randomItem(GAME_VARIANTS.slotsLoss)
   return `🎰 **[ ${reels.join(" | ")} ]**\n${result}. paid **${cost}** coins 🪙, +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
 }
 

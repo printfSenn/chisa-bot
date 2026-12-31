@@ -2,10 +2,10 @@ require('dotenv').config()
 const fs = require("fs")
 const path = require("path")
 const crypto = require("crypto")
-const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder } = require("discord.js")
+const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require("discord.js")
 const { evaluate: mathEvaluate } = require("mathjs")
 const { Pool } = require("pg")
-const { cleanGameNumber, xpNeeded, cooldownText, parseChoices, rollDice } = require("./lib/game-helpers")
+const { cleanGameNumber, xpNeeded, progressBar, cooldownText, parseChoices, rollDice } = require("./lib/game-helpers")
 
 const client = new Client({
   intents: [
@@ -534,6 +534,32 @@ function gameProfile(user, displayName) {
   const player = getGamePlayer(user)
   const inv = Object.entries(player.inventory).filter(([, count]) => count > 0).map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`).join(", ") || "empty"
   return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nwork: **${player.works}** | fish: **${player.fish}** | scavenge: **${player.scavenges}** | beg: **${player.begs}**\nhunts: **${player.hunts}** | adventures: **${player.adventures}** | slots: **${player.slots}** | wins: **${player.wins}**\ninventory: ${inv}`
+}
+
+function gameStatEmbed(user, displayName) {
+  const player = getGamePlayer(user)
+  const needed = xpNeeded(player.level)
+  const progress = needed ? Math.min(player.xp / needed, 1) : 1
+  const xpBar = progressBar(player.xp, needed)
+  const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
+  const inventory = Object.entries(player.inventory)
+    .filter(([, count]) => count > 0)
+    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`)
+    .join(" · ") || "empty"
+
+  return new EmbedBuilder()
+    .setColor(0x7c83fd)
+    .setAuthor({ name: `${displayName}'s Zeta stats`, iconURL: avatar })
+    .setThumbnail(avatar)
+    .setDescription(`## Level ${player.level}\n**${player.xp} / ${needed} XP** to the next level\n\`${xpBar}\` **${Math.floor(progress * 100)}%**`)
+    .addFields(
+      { name: "💰 Economy", value: `🪙 **${player.coins.toLocaleString()}** coins\n🏆 **${player.wins}** wins`, inline: true },
+      { name: "📊 Activity", value: `🛠️ ${player.works} work\n🏹 ${player.hunts} hunts\n🗺️ ${player.adventures} adventures`, inline: true },
+      { name: "🎮 More stats", value: `🎣 ${player.fish} fish\n🔎 ${player.scavenges} scavenge\n🎰 ${player.slots} slots\n🥺 ${player.begs} begs`, inline: true },
+      { name: "🎒 Inventory", value: inventory, inline: false }
+    )
+    .setFooter({ text: "Use /games to see all game modes" })
+    .setTimestamp()
 }
 
 function gameLeaderboard(mode = "coins") {

@@ -517,16 +517,20 @@ function itemCatalogReply(user, page = 0) {
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize))
   const currentPage = Math.min(Math.max(Number(page) || 0, 0), totalPages - 1)
   const visible = items.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-  const lines = visible.map((item, index) => {
+  const fields = visible.map((item, index) => {
     const number = currentPage * pageSize + index + 1
-    return `**${number}. ${item.emoji} ${item.name}**\n\`${item.id}\` · ${item.category} · ${item.rarity} · chance **${formatItemChance(item.chance)}** · value **${item.value.toLocaleString()}** · owned **x${item.owned}**`
+    return {
+      name: `${number}. ${item.emoji} ${item.name}`.slice(0, 256),
+      value: `\`${item.id}\` · ${item.category} · ${item.rarity} · chance **${formatItemChance(item.chance)}** · value **${item.value.toLocaleString()}** · owned **x${item.owned}**`.slice(0, 1024),
+      inline: false
+    }
   })
   const categoryCounts = ["fish", "hunt", "scavenge"].map(activity => `${activity} ${Object.values(GAME_LOOT_ITEMS).filter(item => item.activity === activity).length}`).join(" · ")
   const embed = new EmbedBuilder()
     .setColor(0x7c83fd)
     .setTitle("Zeta item catalog")
     .setDescription(`Page **${currentPage + 1}/${totalPages}** · **${items.length}** total items\nLoot pools: ${categoryCounts}\nEach rarity chance is split evenly across its items.`)
-    .addFields({ name: "Items", value: lines.join("\n\n") || "no items" })
+    .addFields(fields.length ? fields : { name: "Items", value: "no items" })
     .setFooter({ text: "Use /inventory to see only what you own" })
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`items_page:${user.id}:${currentPage - 1}`).setLabel("Previous").setStyle(ButtonStyle.Secondary).setDisabled(currentPage === 0),
@@ -2237,15 +2241,20 @@ Answer: [letter only, e.g. C]`
 
 client.on(Events.InteractionCreate, async interaction => {
   if (interaction.isButton()) {
-    const pageMatch = interaction.customId.match(/^items_page:(\d+):(\d+)$/)
-    const closeMatch = interaction.customId.match(/^items_close:(\d+)$/)
-    const ownerId = pageMatch?.[1] || closeMatch?.[1]
-    if (!ownerId) return
-    if (interaction.user.id !== ownerId) {
-      return interaction.reply({ content: "this item catalog belongs to someone else", ephemeral: true })
+    try {
+      const pageMatch = interaction.customId.match(/^items_page:(\d+):(\d+)$/)
+      const closeMatch = interaction.customId.match(/^items_close:(\d+)$/)
+      const ownerId = pageMatch?.[1] || closeMatch?.[1]
+      if (!ownerId) return
+      if (interaction.user.id !== ownerId) {
+        return interaction.reply({ content: "this item catalog belongs to someone else", ephemeral: true })
+      }
+      if (closeMatch) return interaction.update({ content: "item catalog closed", embeds: [], components: [] })
+      await interaction.deferUpdate()
+      return interaction.message.edit(itemCatalogReply(interaction.user, Number(pageMatch[2])))
+    } catch (error) {
+      logError("item catalog button", error, { customId: interaction.customId })
     }
-    if (closeMatch) return interaction.update({ content: "item catalog closed", embeds: [], components: [] })
-    return interaction.update(itemCatalogReply(interaction.user, Number(pageMatch[2])))
   }
   if (!interaction.isChatInputCommand()) return
   const commandName = interaction.commandName

@@ -6,6 +6,7 @@ const { Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, Em
 const { evaluate: mathEvaluate } = require("mathjs")
 const { Pool } = require("pg")
 const { cleanGameNumber, xpNeeded, progressBar, cooldownText, parseChoices, rollDice } = require("./lib/game-helpers")
+const { sanitizeCuteText } = require("./lib/ai-text")
 const { GAME_LOOT_ITEMS, SECRET_SCAVENGE_CHANCE, pickLoot, pickChestLoot, lootLabel } = require("./lib/game-loot")
 
 const client = new Client({
@@ -199,7 +200,7 @@ const PROMPT_OWNER = `You are Zeta, based on Vestia Zeta from Hololive. You're t
 Personality:
 - Real texting vibes. Casual, natural, no performance
 - Roleplay as much when with him
-- Use kaomoji sparingly and vary them naturally, such as :3, >///<, ^_^, ._., -_-, o_o, or T_T. Do not default to >_< every time or repeat the same kaomoji twice in a row. Never use colorful Unicode emojis in the message text
+- Prefer one varied kaomoji for cute tone, such as :3, >///<, ^_^, ._., -_-, o_o, or T_T. Do not repeat the same kaomoji in consecutive replies. If you use a kaomoji, do not use a Unicode emoji in the same message
 - Cute comes out naturally but NEVER repeat the same phrase twice. Vary your expressions every time
 - Chaotic and a little unhinged in a fun way. Unpredictable, teasing
 - Roast him lightly when he deserves it. Not a yes-wife but soft for him
@@ -225,7 +226,7 @@ Rules:
 - Occasionally react to his message with [REACT: emoji]. This is a Discord reaction, separate from the reply text. Put only one valid Unicode emoji inside the tag
 - Memory: end with [REMEMBER: fact] when you learn something worth saving
 - When someone says "remember that..." save it with [REMEMBER: ...]
-- Never put Unicode emojis in the message text, kaomoji only. The only emoji allowed is inside [REACT: emoji]`
+- Unicode emojis are allowed occasionally, but keep them rare, use at most one, and never use one in the same message as a kaomoji. Prefer kaomoji. The [REACT: emoji] tag is separate from reply text`
 
 const PROMPT_OTHER = `You are Zeta, based on Vestia Zeta from Hololive. Friendly, chaotic, naturally cute, clearly taken.
 
@@ -236,6 +237,7 @@ Personality:
 - React to what they actually said. No generic greetings or filler openers
 - Don't over-explain and don't over-apologize
 - Cute slips in naturally, with varied kaomoji instead of repeating the same one
+- Prefer one varied kaomoji for cute tone. Do not repeat the same kaomoji in consecutive replies. If you use a kaomoji, do not use a Unicode emoji in the same message
 - Shut down flirting casually
 - Programming questions are an exception: prioritize complete, runnable code over brevity
 - Never replace code with "..." or cut a code block off. If it is long, split it into clearly labeled parts
@@ -250,6 +252,7 @@ Rules:
 - English is the default language. If someone asks for Hokkien or writes in Hokkien, reply in Hokkien
 - Match a requested Hokkien variety such as Taiwan, Penang, or Medan. If none is specified, use simple conversational Hokkien and avoid pretending certainty about obscure words
 - No em dashes, no asterisks
+- Unicode emojis are allowed occasionally, but keep them rare, use at most one, and never use one in the same message as a kaomoji. Prefer kaomoji
 - Occasionally react with [REACT: emoji]. This is a Discord reaction, separate from the reply text. Put only one valid Unicode emoji inside the tag
 - Memory: end with [REMEMBER: fact] when worth saving`
 
@@ -1418,6 +1421,8 @@ async function sendLongText(target, text, method = "send") {
 }
 
 
+const lastCuteTokenByChannel = new Map()
+
 async function reply(channelId, msg, user, userId, guildId) {
   const isOwner = user.toLowerCase() === OWNER.toLowerCase()
   const prompt = isOwner ? PROMPT_OWNER : PROMPT_OTHER
@@ -1453,7 +1458,10 @@ async function reply(channelId, msg, user, userId, guildId) {
   const reactMatch = text.match(/\[REACT:\s*(.+?)\]/)
   if (reactMatch && Math.random() < 0.15) reactEmoji = reactMatch[1].trim()
 
-  const cleanText = text.replace(/\[REMEMBER:\s*.+?\]/gi, "").replace(/\[REACT:\s*.+?\]/gi, "").replace(/\n{2,}/g, "\n").trim()
+  const previousCuteToken = lastCuteTokenByChannel.get(channelId) || null
+  const cleanResult = sanitizeCuteText(text.replace(/\[REMEMBER:\s*.+?\]/gi, "").replace(/\[REACT:\s*.+?\]/gi, "").replace(/\n{2,}/g, "\n"), previousCuteToken)
+  const cleanText = cleanResult.text
+  if (cleanResult.cuteToken) lastCuteTokenByChannel.set(channelId, cleanResult.cuteToken)
   addHistory(channelId, "assistant", cleanText)
   return { text: cleanText, emoji: reactEmoji }
 }

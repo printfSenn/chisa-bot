@@ -758,18 +758,19 @@ function doGameHunt(player) {
   const success = Math.random() < 0.72 + charmBonus
   player.hunts++
   setGameCooldown(player, "hunt")
+  const loot = grantGameLoot(player, "hunt")
   if (!success) {
     const xp = 12
     const leveled = addGameXp(player, cleanGameNumber(xp, 0, 12, 0))
     saveGameData()
-    return `${fillGameText(randomItem(GAME_VARIANTS.huntFail), { monster: randomItem(monsters) })} +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
+    return `${fillGameText(randomItem(GAME_VARIANTS.huntFail), { monster: randomItem(monsters) })} +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}\nfound ${lootLabel(loot)}`
   }
   const coins = 80 + Math.floor(Math.random() * 171)
   const xp = 35 + Math.floor(Math.random() * 36)
   const reward = addGameReward(player, coins, xp, 250, 70)
   player.wins = cleanGameNumber(player.wins + 1, 0, 1_000_000, 0)
   saveGameData()
-  return `${fillGameText(randomItem(GAME_VARIANTS.huntWin), { monster: randomItem(monsters) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
+  return `${fillGameText(randomItem(GAME_VARIANTS.huntWin), { monster: randomItem(monsters) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}\nfound ${lootLabel(loot)}`
 }
 
 function doGameAdventure(player) {

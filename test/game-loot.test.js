@@ -4,7 +4,7 @@ const { RARITIES, SECRET_SCAVENGE_CHANCE, LOOT_POOLS, GAME_LOOT_ITEMS, pickLoot,
 
 test("fish and scavenge have the requested rarity pool sizes", () => {
   const expected = [10, 7, 5, 3, 2, 1]
-  for (const activity of ["fish", "scavenge"]) {
+  for (const activity of ["fish", "scavenge", "hunt"]) {
     assert.deepEqual(RARITIES.map(rarity => LOOT_POOLS[activity][rarity.id].length), expected)
     assert.equal(new Set(Object.values(LOOT_POOLS[activity]).flat().map(item => item.id)).size, 28)
   }
@@ -12,8 +12,19 @@ test("fish and scavenge have the requested rarity pool sizes", () => {
 
 test("loot items have rarity values and readable labels", () => {
   const item = GAME_LOOT_ITEMS.scavenge_mythic_zeta_plushie
-  assert.equal(item.value, 5000)
+  assert.equal(item.value, 60000)
   assert.match(lootLabel(item), /Mythic/)
+})
+
+test("every loot price is at least ten times the old rarity baseline and varies within pools", () => {
+  const minimums = { common: 250, uncommon: 600, rare: 1500, epic: 4000, legendary: 12000, mythic: 50000 }
+  for (const activity of ["fish", "scavenge", "hunt"]) {
+    for (const rarity of RARITIES) {
+      const values = LOOT_POOLS[activity][rarity.id].map(item => item.value)
+      assert.ok(values.every(value => value >= minimums[rarity.id]))
+      if (values.length > 1) assert.ok(new Set(values).size > 1)
+    }
+  }
 })
 
 test("secret scavenge chance and chest loot stay rare and high tier", () => {

@@ -775,6 +775,67 @@ function gameInventory(user, displayName) {
   return `**${displayName}'s inventory**\n${allItems.length ? allItems.join("\n") : "empty. visit the shop if you want shiny problems"}`
 }
 
+const GAME_ACTION_STYLES = {
+  daily: { title: "Daily reward", emoji: "🎁", color: 0xf2c94c },
+  work: { title: "Work complete", emoji: "🛠️", color: 0x4f8cff },
+  hunt: { title: "Hunt results", emoji: "🏹", color: 0xe67e22 },
+  adventure: { title: "Adventure results", emoji: "🗺️", color: 0x9b59b6 },
+  fish: { title: "Fishing results", emoji: "🎣", color: 0x3498db },
+  scavenge: { title: "Scavenge results", emoji: "🔎", color: 0x2ecc71 },
+  beg: { title: "Begging results", emoji: "🥺", color: 0xf48fb1 },
+  slots: { title: "Slot results", emoji: "🎰", color: 0xe74c3c }
+}
+
+function gameActionButtons(userId) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`game_stat:${userId}`).setLabel("Stats").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`game_inventory:${userId}`).setLabel("Inventory").setStyle(ButtonStyle.Secondary)
+  )
+}
+
+function gameInventoryEmbed(user, displayName) {
+  const player = getGamePlayer(user)
+  const items = Object.entries(player.inventory)
+    .filter(([item, count]) => item !== "loot" && count > 0)
+    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} **${GAME_ITEMS[item]?.name || item}** x${count}`)
+  const loot = gameLootInventory(player)
+  const allItems = [...items, ...loot]
+  const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
+  return new EmbedBuilder()
+    .setColor(0x7c83fd)
+    .setAuthor({ name: `${displayName}'s inventory`, iconURL: avatar })
+    .setThumbnail(avatar)
+    .setDescription(allItems.length ? allItems.join("\n").slice(0, 4096) : "empty. visit the shop if you want shiny problems")
+    .addFields(
+      { name: "Coins", value: `🪙 **${player.coins.toLocaleString()}**`, inline: true },
+      { name: "Level", value: `**${player.level}** · ${player.xp} XP`, inline: true },
+      { name: "Items", value: `**${allItems.length}** types owned`, inline: true }
+    )
+    .setFooter({ text: "Use /items to browse the full catalog" })
+    .setTimestamp()
+}
+
+function gameActionReply(user, action, result) {
+  const player = getGamePlayer(user)
+  const style = GAME_ACTION_STYLES[action] || { title: "Zeta game", emoji: "✨", color: 0x7c83fd }
+  const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
+  const cooldown = checkGameCooldown(player, action) || "ready"
+  const needed = xpNeeded(player.level)
+  const embed = new EmbedBuilder()
+    .setColor(style.color)
+    .setAuthor({ name: `${user.username}'s Zeta game`, iconURL: avatar })
+    .setTitle(`${style.emoji} ${style.title}`)
+    .setDescription(String(result || "nothing happened").slice(0, 4096))
+    .addFields(
+      { name: "Level", value: `**${player.level}** · ${progressBar(player.xp, needed)}\n${player.xp}/${needed} XP`, inline: true },
+      { name: "Wallet", value: `🪙 **${player.coins.toLocaleString()}**`, inline: true },
+      { name: "Cooldown", value: cooldown, inline: true }
+    )
+    .setFooter({ text: "Use the buttons for your full stats or inventory" })
+    .setTimestamp()
+  return { embeds: [embed], components: [gameActionButtons(user.id)] }
+}
+
 function gameCooldownStatus(user, displayName) {
   const player = getGamePlayer(user)
   const actions = [
@@ -923,12 +984,14 @@ function doGameBeg(player) {
   setGameCooldown(player, "beg")
   const roll = Math.random()
   if (roll < 0.18) {
+    const xp = 5 + Math.floor(Math.random() * 6)
+    const leveled = addGameXp(player, xp)
     saveGameData()
-    return randomItem(GAME_VARIANTS.begEmpty)
+    return `${randomItem(GAME_VARIANTS.begEmpty)} +**${xp}** XP ✨${leveled ? `\nlevel up! now level **${player.level}**` : ""}`
   }
-  const coins = roll < 0.26 ? 20 + Math.floor(Math.random() * 21) : 2 + Math.floor(Math.random() * 7)
-  const xp = 1 + Math.floor(Math.random() * 3)
-  const reward = addGameReward(player, coins, xp, 40, 4)
+  const coins = roll < 0.26 ? 75 + Math.floor(Math.random() * 46) : 12 + Math.floor(Math.random() * 19)
+  const xp = roll < 0.26 ? 20 + Math.floor(Math.random() * 16) : 8 + Math.floor(Math.random() * 8)
+  const reward = addGameReward(player, coins, xp, 140, 35)
   saveGameData()
   return `${fillGameText(randomItem(GAME_VARIANTS.beg), { coins: reward.coins })} got **${reward.coins}** coins 🪙, +**${reward.xp}** XP ✨${reward.leveled ? `\nlevel up! now level **${player.level}**` : ""}`
 }
@@ -1009,6 +1072,27 @@ function useGameItem(player, itemId) {
 
 function gameModeText() {
   return "**zeta game modes**\n`work` 10m: safe coins\n`hunt` 5m: fight monsters\n`adventure` 20m: high risk, high reward\n`fish` 3m: catch rare loot and XP\n`scavenge` 2m: find coins, loot, and XP\n`beg` 10s: beg for a tiny payout\n`slots`: spend 25 coins for a gamble\n`daily`: claim the daily reward\n`shop` / `buy` / `use` / `sell`: manage items and loot\n`balance`: see stats and inventory"
+}
+
+function gameModesReply(user) {
+  const modes = [
+    ["🛠️ Work", "10 minutes · safe coins and XP"],
+    ["🏹 Hunt", "5 minutes · fight monsters and find loot"],
+    ["🗺️ Adventure", "20 minutes · risky coins and bigger XP"],
+    ["🎣 Fish", "3 minutes · fish loot, coins, and XP"],
+    ["🔎 Scavenge", "2 minutes · items, loot, coins, and XP"],
+    ["🥺 Beg", "10 seconds · small but improved coins and XP"],
+    ["🎰 Slots", "no cooldown · spend 25 coins to gamble"],
+    ["🎁 Daily", "24 hours · free coins and XP"]
+  ]
+  const embed = new EmbedBuilder()
+    .setColor(0x7c83fd)
+    .setTitle("Zeta game modes")
+    .setDescription("pick your activity, build XP, and collect loot. cooldowns keep the economy from exploding.")
+    .addFields(modes.map(([name, value]) => ({ name, value, inline: true })))
+    .setFooter({ text: "Use /items to browse loot and /stat to see your progress" })
+    .setTimestamp()
+  return { embeds: [embed], components: [gameActionButtons(user.id)] }
 }
 
 function buyGameItem(player, itemId) {
@@ -2063,7 +2147,7 @@ Answer: [letter only, e.g. C]`
   }
 
   if (lower === "zeta inventory" || lower === "zeta inv") {
-    return msg.reply(gameInventory(msg.author, msgDisplayName))
+    return msg.reply({ embeds: [gameInventoryEmbed(msg.author, msgDisplayName)] })
   }
 
   if (lower === "zeta items" || lower === "zeta itemlist") {
@@ -2076,46 +2160,46 @@ Answer: [letter only, e.g. C]`
 
   if (lower === "zeta daily") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(claimDailyReward(player))
+    return msg.reply(gameActionReply(msg.author, "daily", claimDailyReward(player)))
   }
 
   if (lower === "zeta work") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(doGameWork(player))
+    return msg.reply(gameActionReply(msg.author, "work", doGameWork(player)))
   }
 
   if (lower === "zeta hunt") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(doGameHunt(player))
+    return msg.reply(gameActionReply(msg.author, "hunt", doGameHunt(player)))
   }
 
   if (lower === "zeta adventure" || lower === "zeta adv") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(doGameAdventure(player))
+    return msg.reply(gameActionReply(msg.author, "adventure", doGameAdventure(player)))
   }
 
   if (lower === "zeta fish") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(doGameFish(player))
+    return msg.reply(gameActionReply(msg.author, "fish", doGameFish(player)))
   }
 
   if (lower === "zeta scavenge" || lower === "zeta scav") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(doGameScavenge(player))
+    return msg.reply(gameActionReply(msg.author, "scavenge", doGameScavenge(player)))
   }
 
   if (lower === "zeta beg") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(doGameBeg(player))
+    return msg.reply(gameActionReply(msg.author, "beg", doGameBeg(player)))
   }
 
   if (lower === "zeta slots" || lower === "zeta slot") {
     const player = getGamePlayer(msg.author)
-    return msg.reply(doGameSlots(player))
+    return msg.reply(gameActionReply(msg.author, "slots", doGameSlots(player)))
   }
 
   if (lower === "zeta games" || lower === "zeta game modes") {
-    return msg.reply(gameModeText())
+    return msg.reply(gameModesReply(msg.author))
   }
 
   if (lower === "zeta shop") {
@@ -2250,11 +2334,16 @@ client.on(Events.InteractionCreate, async interaction => {
     try {
       const pageMatch = interaction.customId.match(/^items_page:(\d+):(\d+)$/)
       const closeMatch = interaction.customId.match(/^items_close:(\d+)$/)
-      const ownerId = pageMatch?.[1] || closeMatch?.[1]
+      const statMatch = interaction.customId.match(/^game_stat:(\d+)$/)
+      const inventoryMatch = interaction.customId.match(/^game_inventory:(\d+)$/)
+      const ownerId = pageMatch?.[1] || closeMatch?.[1] || statMatch?.[1] || inventoryMatch?.[1]
       if (!ownerId) return
       if (interaction.user.id !== ownerId) {
-        return interaction.reply({ content: "this item catalog belongs to someone else", ephemeral: true })
+        return interaction.reply({ content: "this game panel belongs to someone else", ephemeral: true })
       }
+      const displayName = interaction.member?.displayName || interaction.user.username
+      if (statMatch) return interaction.update({ embeds: [gameStatEmbed(interaction.user, displayName)], components: [] })
+      if (inventoryMatch) return interaction.update({ embeds: [gameInventoryEmbed(interaction.user, displayName)], components: [] })
       if (closeMatch) return interaction.update({ content: "item catalog closed", embeds: [], components: [] })
       await interaction.deferUpdate()
       return interaction.message.edit(itemCatalogReply(interaction.user, Number(pageMatch[2])))
@@ -2487,7 +2576,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (commandName === "inventory") {
       const target = interaction.options.getUser("user") || user
       const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
-      return interaction.editReply(gameInventory(target, targetMember?.displayName || target.username))
+      return interaction.editReply({ embeds: [gameInventoryEmbed(target, targetMember?.displayName || target.username)] })
     }
 
     if (commandName === "items") {
@@ -2502,46 +2591,46 @@ client.on(Events.InteractionCreate, async interaction => {
 
     if (commandName === "daily") {
       const player = getGamePlayer(user)
-      return interaction.editReply(claimDailyReward(player))
+      return interaction.editReply(gameActionReply(user, "daily", claimDailyReward(player)))
     }
 
     if (commandName === "work") {
       const player = getGamePlayer(user)
-      return interaction.editReply(doGameWork(player))
+      return interaction.editReply(gameActionReply(user, "work", doGameWork(player)))
     }
 
     if (commandName === "hunt") {
       const player = getGamePlayer(user)
-      return interaction.editReply(doGameHunt(player))
+      return interaction.editReply(gameActionReply(user, "hunt", doGameHunt(player)))
     }
 
     if (commandName === "adventure") {
       const player = getGamePlayer(user)
-      return interaction.editReply(doGameAdventure(player))
+      return interaction.editReply(gameActionReply(user, "adventure", doGameAdventure(player)))
     }
 
     if (commandName === "fish") {
       const player = getGamePlayer(user)
-      return interaction.editReply(doGameFish(player))
+      return interaction.editReply(gameActionReply(user, "fish", doGameFish(player)))
     }
 
     if (commandName === "scavenge") {
       const player = getGamePlayer(user)
-      return interaction.editReply(doGameScavenge(player))
+      return interaction.editReply(gameActionReply(user, "scavenge", doGameScavenge(player)))
     }
 
     if (commandName === "beg") {
       const player = getGamePlayer(user)
-      return interaction.editReply(doGameBeg(player))
+      return interaction.editReply(gameActionReply(user, "beg", doGameBeg(player)))
     }
 
     if (commandName === "slots") {
       const player = getGamePlayer(user)
-      return interaction.editReply(doGameSlots(player))
+      return interaction.editReply(gameActionReply(user, "slots", doGameSlots(player)))
     }
 
     if (commandName === "games") {
-      return interaction.editReply(gameModeText())
+      return interaction.editReply(gameModesReply(user))
     }
 
     if (commandName === "shop") {

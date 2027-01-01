@@ -15,7 +15,12 @@ test("allows one Unicode emoji only occasionally", () => {
 })
 
 test("does not repeat the previous kaomoji and keeps code blocks intact", () => {
-  const input = "try this 🔥 :3\n```js\nconst fire = '🔥'\n```"
-  const result = sanitizeCuteText(input, ":3", () => 0)
-  assert.equal(result.text, "try this\n```js\nconst fire = '🔥'\n```")
+  const input = "try this 🔥 ._.\n```js\nconst fire = '🔥'\n```"
+  const result = sanitizeCuteText(input, "._.", () => 0)
+  assert.equal(result.text, "try this :3\n```js\nconst fire = '🔥'\n```")
+  assert.equal(result.cuteToken, ":3")
+})
+
+test("separates kaomoji from punctuation", () => {
+  assert.equal(sanitizeCuteText("oh wow...._.-", null, () => 0).text, "oh wow... ._. -")
 })

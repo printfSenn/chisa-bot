@@ -179,7 +179,8 @@ const GAME_ITEMS = {
   mystery: { name: "Mystery Box", emoji: "📦", price: 180, description: "open it for a random reward" },
   treasure_chest: { name: "Treasure Chest", emoji: "🧰", price: 750_000, description: "open for high-tier loot and a very lucky cash roll", secret: true },
   crown: { name: "Royal Flex Crown", emoji: "👑", price: 100_000, description: "purely cosmetic. announces that you have too many coins", cosmetic: true },
-  vault: { name: "Diamond Vault", emoji: "💎", price: 1_000_000, description: "purely cosmetic. an absurd wealth flex", cosmetic: true }
+  vault: { name: "Diamond Vault", emoji: "💎", price: 1_000_000, description: "purely cosmetic. an absurd wealth flex", cosmetic: true },
+  zeta_throne: { name: "Zeta Golden Throne", emoji: "🏛️", price: 100_000_000, description: "purely cosmetic. a monument to unreasonable grinding", cosmetic: true }
 }
 const GAME_COOLDOWNS = {
   daily: 24 * 60 * 60 * 1000,
@@ -302,7 +303,9 @@ function defaultPlayer(userId, username = "unknown") {
     slots: 0,
     begs: 0,
     wins: 0,
-    inventory: { potion: 0, charm: 0, energy: 0, bait: 0, mystery: 0, treasure_chest: 0, crown: 0, vault: 0, loot: {} },
+    dailies: 0,
+    adventureWins: 0,
+    inventory: { potion: 0, charm: 0, energy: 0, bait: 0, mystery: 0, treasure_chest: 0, crown: 0, vault: 0, zeta_throne: 0, loot: {} },
     cooldowns: { daily: 0, work: 0, hunt: 0, adventure: 0, fish: 0, scavenge: 0, beg: 0 }
   }
 }
@@ -344,6 +347,8 @@ function sanitizeGamePlayer(raw) {
   player.slots = cleanGameNumber(player.slots, 0, 1_000_000, 0)
   player.begs = cleanGameNumber(player.begs, 0, 1_000_000, 0)
   player.wins = cleanGameNumber(player.wins, 0, 1_000_000, 0)
+  player.dailies = cleanGameNumber(player.dailies, 0, 1_000_000, 0)
+  player.adventureWins = cleanGameNumber(player.adventureWins, 0, 1_000_000, 0)
   const loot = {}
   for (const [itemId, count] of Object.entries(player.inventory?.loot || {})) {
     if (GAME_LOOT_ITEMS[itemId]) loot[itemId] = cleanGameNumber(count, 0, 999, 0)
@@ -357,6 +362,7 @@ function sanitizeGamePlayer(raw) {
     treasure_chest: cleanGameNumber(player.inventory?.treasure_chest, 0, 999, 0),
     crown: cleanGameNumber(player.inventory?.crown, 0, 999, 0),
     vault: cleanGameNumber(player.inventory?.vault, 0, 999, 0),
+    zeta_throne: cleanGameNumber(player.inventory?.zeta_throne, 0, 999, 0),
     loot
   }
   const maxNow = Date.now() + Math.max(...Object.values(GAME_COOLDOWNS))
@@ -714,7 +720,7 @@ function gameProfile(user, displayName) {
     .filter(([item, count]) => item !== "loot" && count > 0)
     .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`)
   const inv = [...regularItems, ...gameLootInventory(player)].join(", ") || "empty"
-  return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nwork: **${player.works}** | fish: **${player.fish}** | scavenge: **${player.scavenges}** | beg: **${player.begs}**\nhunts: **${player.hunts}** | adventures: **${player.adventures}** | slots: **${player.slots}** | wins: **${player.wins}**\ninventory: ${inv}`
+  return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nwork: **${player.works}** | hunts: **${player.hunts}** | daily: **${player.dailies}**\nfish: **${player.fish}** | scavenge: **${player.scavenges}** | beg: **${player.begs}**\nadventures: **${player.adventures}** (${player.adventureWins} wins) | slots: **${player.slots}** | wins: **${player.wins}**\ninventory: ${inv}`
 }
 
 function gameStatEmbed(user, displayName) {
@@ -736,7 +742,7 @@ function gameStatEmbed(user, displayName) {
     .addFields(
       { name: "💰 Economy", value: `🪙 **${player.coins.toLocaleString()}** coins\n🏆 **${player.wins}** wins`, inline: true },
       { name: "📊 Activity", value: `🛠️ ${player.works} work\n🏹 ${player.hunts} hunts\n🗺️ ${player.adventures} adventures`, inline: true },
-      { name: "🎮 More stats", value: `🎣 ${player.fish} fish\n🔎 ${player.scavenges} scavenge\n🎰 ${player.slots} slots\n🥺 ${player.begs} begs`, inline: true },
+      { name: "🎮 More stats", value: `🎣 ${player.fish} fish\n🔎 ${player.scavenges} scavenge\n🎰 ${player.slots} slots\n🥺 ${player.begs} begs\n📅 ${player.dailies} daily\n🏆 ${player.adventureWins} adventure wins`, inline: true },
       { name: "🎒 Inventory", value: inventory, inline: false }
     )
     .setFooter({ text: "Use /games to see all game modes" })
@@ -874,6 +880,7 @@ function claimDailyReward(player) {
   const coins = 750 + Math.floor(Math.random() * 251)
   const xp = 80
   const reward = addGameReward(player, coins, xp, 1000, 80)
+  player.dailies++
   setGameCooldown(player, "daily")
   saveGameData()
   return `${randomItem(GAME_VARIANTS.daily)} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
@@ -941,6 +948,7 @@ function doGameAdventure(player) {
   const xp = 100 + Math.floor(Math.random() * 101)
   const reward = addGameReward(player, coins, xp, 1000, 200)
   player.wins = cleanGameNumber(player.wins + 1, 0, 1_000_000, 0)
+  player.adventureWins = cleanGameNumber(player.adventureWins + 1, 0, 1_000_000, 0)
   saveGameData()
   return `${fillGameText(randomItem(GAME_VARIANTS.adventureWin), { place: randomItem(places) })} ${gameRewardLine(player, reward.coins, reward.xp, reward.leveled)}`
 }
@@ -1730,8 +1738,8 @@ client.once(Events.ClientReady, async c => {
     new SlashCommandBuilder().setName("slots").setDescription("spin the coin slot machine"),
     new SlashCommandBuilder().setName("games").setDescription("see available Zeta game modes"),
     new SlashCommandBuilder().setName("shop").setDescription("see the zeta RPG shop"),
-    new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Royal Flex Crown", value: "crown" }, { name: "Diamond Vault", value: "vault" })),
-    new SlashCommandBuilder().setName("use").setDescription("use or inspect an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Treasure Chest", value: "treasure_chest" })),
+    new SlashCommandBuilder().setName("buy").setDescription("buy an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Royal Flex Crown", value: "crown" }, { name: "Diamond Vault", value: "vault" }, { name: "Zeta Golden Throne", value: "zeta_throne" })),
+    new SlashCommandBuilder().setName("use").setDescription("use or inspect an RPG item").addStringOption(o => o.setName("item").setDescription("item id").setRequired(true).addChoices({ name: "Potion", value: "potion" }, { name: "Lucky Charm", value: "charm" }, { name: "Energy Drink", value: "energy" }, { name: "Glowing Bait", value: "bait" }, { name: "Mystery Box", value: "mystery" }, { name: "Treasure Chest", value: "treasure_chest" }, { name: "Zeta Golden Throne", value: "zeta_throne" })),
     new SlashCommandBuilder().setName("sell").setDescription("sell fish and scavenge loot for coins").addStringOption(o => o.setName("item").setDescription("item name or all").setRequired(true)).addIntegerOption(o => o.setName("quantity").setDescription("how many to sell").setRequired(false).setMinValue(1)),
     new SlashCommandBuilder().setName("givecoins").setDescription("give zeta coins to another user").addUserOption(o => o.setName("user").setDescription("who gets coins").setRequired(true)).addIntegerOption(o => o.setName("amount").setDescription("how many coins").setRequired(true)),
     new SlashCommandBuilder().setName("gamelb").setDescription("global zeta game leaderboard").addStringOption(o => o.setName("sort").setDescription("sort by coins, level, wins, or XP").setRequired(false).addChoices({ name: "Coins", value: "coins" }, { name: "Level", value: "level" }, { name: "Wins", value: "wins" }, { name: "XP", value: "xp" })),

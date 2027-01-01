@@ -485,6 +485,16 @@ function gameLootInventory(player) {
     })
 }
 
+function gameInventorySections(player) {
+  const regularItems = Object.entries(player.inventory)
+    .filter(([item, count]) => item !== "loot" && count > 0 && !GAME_ITEMS[item]?.cosmetic)
+    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} **${GAME_ITEMS[item]?.name || item}** x${count}`)
+  const flexItems = Object.entries(player.inventory)
+    .filter(([item, count]) => item !== "loot" && count > 0 && GAME_ITEMS[item]?.cosmetic)
+    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} **${GAME_ITEMS[item]?.name || item}** x${count}`)
+  return { regularItems, flexItems, lootItems: gameLootInventory(player) }
+}
+
 function formatItemChance(chance) {
   if (chance === null) return "shop item"
   if (chance < 0.001) return `${(chance * 100).toFixed(3)}%`
@@ -716,10 +726,8 @@ function gameRewardLine(player, coins, xp, leveled = 0) {
 
 function gameProfile(user, displayName) {
   const player = getGamePlayer(user)
-  const regularItems = Object.entries(player.inventory)
-    .filter(([item, count]) => item !== "loot" && count > 0)
-    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`)
-  const inv = [...regularItems, ...gameLootInventory(player)].join(", ") || "empty"
+  const { regularItems, flexItems, lootItems } = gameInventorySections(player)
+  const inv = [...regularItems, ...lootItems, ...flexItems].join(", ") || "empty"
   return `**${displayName}**\ncoins: **${player.coins}**\nlevel: **${player.level}** (${player.xp}/${xpNeeded(player.level)} XP)\nwork: **${player.works}** | hunts: **${player.hunts}** | daily: **${player.dailies}**\nfish: **${player.fish}** | scavenge: **${player.scavenges}** | beg: **${player.begs}**\nadventures: **${player.adventures}** (${player.adventureWins} wins) | slots: **${player.slots}** | wins: **${player.wins}**\ninventory: ${inv}`
 }
 
@@ -729,10 +737,8 @@ function gameStatEmbed(user, displayName) {
   const progress = needed ? Math.min(player.xp / needed, 1) : 1
   const xpBar = progressBar(player.xp, needed)
   const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
-  const inventoryLines = [...Object.entries(player.inventory)
-    .filter(([item, count]) => item !== "loot" && count > 0)
-    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`), ...gameLootInventory(player)]
-  const inventory = fitInventoryField(inventoryLines)
+  const { regularItems, flexItems, lootItems } = gameInventorySections(player)
+  const inventory = fitInventoryField([...regularItems, ...lootItems])
 
   return new EmbedBuilder()
     .setColor(0x7c83fd)
@@ -743,7 +749,8 @@ function gameStatEmbed(user, displayName) {
       { name: "💰 Economy", value: `🪙 **${player.coins.toLocaleString()}** coins\n🏆 **${player.wins}** wins`, inline: true },
       { name: "📊 Activity", value: `🛠️ ${player.works} work\n🏹 ${player.hunts} hunts\n🗺️ ${player.adventures} adventures`, inline: true },
       { name: "🎮 More stats", value: `🎣 ${player.fish} fish\n🔎 ${player.scavenges} scavenge\n🎰 ${player.slots} slots\n🥺 ${player.begs} begs\n📅 ${player.dailies} daily\n🏆 ${player.adventureWins} adventure wins`, inline: true },
-      { name: "🎒 Inventory", value: inventory, inline: false }
+      { name: "🎒 Inventory", value: inventory, inline: false },
+      ...(flexItems.length ? [{ name: "✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
     )
     .setFooter({ text: "Use /games to see all game modes" })
     .setTimestamp()
@@ -773,11 +780,8 @@ function shopText() {
 
 function gameInventory(user, displayName) {
   const player = getGamePlayer(user)
-  const items = Object.entries(player.inventory)
-    .filter(([item, count]) => item !== "loot" && count > 0)
-    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} **${GAME_ITEMS[item]?.name || item}** x${count}`)
-  const loot = gameLootInventory(player)
-  const allItems = [...items, ...loot]
+  const { regularItems, flexItems, lootItems } = gameInventorySections(player)
+  const allItems = [...regularItems, ...lootItems, ...flexItems]
   return `**${displayName}'s inventory**\n${allItems.length ? allItems.join("\n") : "empty. visit the shop if you want shiny problems"}`
 }
 
@@ -799,30 +803,48 @@ function gameActionButtons(userId) {
   )
 }
 
-function gameInventoryEmbed(user, displayName) {
+function gameInventoryEmbed(user, displayName, page = 0) {
   const player = getGamePlayer(user)
-  const items = Object.entries(player.inventory)
-    .filter(([item, count]) => item !== "loot" && count > 0)
-    .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} **${GAME_ITEMS[item]?.name || item}** x${count}`)
-  const loot = gameLootInventory(player)
-  const allItems = [...items, ...loot]
+  const { regularItems, flexItems, lootItems } = gameInventorySections(player)
+  const inventoryItems = [...regularItems, ...lootItems]
+  const pageSize = 12
+  const totalPages = Math.max(1, Math.ceil(inventoryItems.length / pageSize))
+  const currentPage = Math.min(Math.max(Number(page) || 0, 0), totalPages - 1)
+  const visibleItems = inventoryItems.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
   const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(0x7c83fd)
     .setAuthor({ name: `${displayName}'s inventory`, iconURL: avatar })
     .setThumbnail(avatar)
-    .setDescription(allItems.length ? allItems.join("\n").slice(0, 4096) : "empty. visit the shop if you want shiny problems")
+    .setDescription(`**Inventory** · page **${currentPage + 1}/${totalPages}**\n${visibleItems.length ? visibleItems.join("\n") : "empty. visit the shop if you want shiny problems"}`)
     .addFields(
       { name: "Coins", value: `🪙 **${player.coins.toLocaleString()}**`, inline: true },
       { name: "Level", value: `**${player.level}** · ${player.xp} XP`, inline: true },
-      { name: "Items", value: `**${allItems.length}** types owned`, inline: true }
+      { name: "Items", value: `**${inventoryItems.length + flexItems.length}** types owned`, inline: true },
+      ...(flexItems.length ? [{ name: "✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
     )
     .setFooter({ text: "Use /items to browse the full catalog" })
     .setTimestamp()
+  return embed
+}
+
+function gameInventoryReply(user, displayName, page = 0, controlUserId = user.id) {
+  const player = getGamePlayer(user)
+  const { regularItems, lootItems } = gameInventorySections(player)
+  const totalPages = Math.max(1, Math.ceil((regularItems.length + lootItems.length) / 12))
+  const currentPage = Math.min(Math.max(Number(page) || 0, 0), totalPages - 1)
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`inventory_page:${controlUserId}:${user.id}:${currentPage - 1}`).setLabel("Previous").setStyle(ButtonStyle.Secondary).setDisabled(currentPage === 0),
+    new ButtonBuilder().setCustomId(`inventory_page:${controlUserId}:${user.id}:${currentPage + 1}`).setLabel("Next").setStyle(ButtonStyle.Primary).setDisabled(currentPage >= totalPages - 1),
+    new ButtonBuilder().setCustomId(`game_stat:${controlUserId}:${user.id}`).setLabel("Stats").setStyle(ButtonStyle.Secondary)
+  )
+  return { embeds: [gameInventoryEmbed(user, displayName, currentPage)], components: [row] }
 }
 
 function fitInventoryField(lines, limit = 1024) {
-  const visible = []
+  if (!lines.length) return "empty"
+  const suffixFor = hidden => `\n…and **${hidden}** more item${hidden === 1 ? "" : "s"}. Use /inventory to see the full list.`
+  let visible = []
   let length = 0
   for (const line of lines) {
     const nextLength = length + line.length + (visible.length ? 1 : 0)
@@ -830,12 +852,21 @@ function fitInventoryField(lines, limit = 1024) {
     visible.push(line)
     length = nextLength
   }
-  const hidden = lines.length - visible.length
-  if (hidden > 0) {
-    const suffix = `\n…and **${hidden}** more item${hidden === 1 ? "" : "s"}. Use /inventory to see the full list.`
-    return `${visible.join("\n")}${suffix}`.slice(0, limit)
+  let hidden = lines.length - visible.length
+  if (!hidden) return visible.join("\n")
+
+  const suffix = suffixFor(hidden)
+  const available = Math.max(0, limit - suffix.length)
+  visible = []
+  length = 0
+  for (const line of lines) {
+    const nextLength = length + line.length + (visible.length ? 1 : 0)
+    if (nextLength > available) break
+    visible.push(line)
+    length = nextLength
   }
-  return visible.join("\n") || "empty"
+  hidden = lines.length - visible.length
+  return `${visible.join("\n")}${suffixFor(hidden)}`
 }
 
 function gameActionReply(user, action, result) {
@@ -2358,19 +2389,29 @@ client.on(Events.InteractionCreate, async interaction => {
   if (interaction.isButton()) {
     try {
       const pageMatch = interaction.customId.match(/^items_page:(\d+):(\d+)$/)
+      const inventoryPageMatch = interaction.customId.match(/^inventory_page:(\d+):(\d+):(\d+)$/)
       const closeMatch = interaction.customId.match(/^items_close:(\d+)$/)
-      const statMatch = interaction.customId.match(/^game_stat:(\d+)$/)
+      const statMatch = interaction.customId.match(/^game_stat:(\d+)(?::(\d+))?$/)
       const inventoryMatch = interaction.customId.match(/^game_inventory:(\d+)$/)
-      const ownerId = pageMatch?.[1] || closeMatch?.[1] || statMatch?.[1] || inventoryMatch?.[1]
+      const ownerId = pageMatch?.[1] || inventoryPageMatch?.[1] || closeMatch?.[1] || statMatch?.[1] || inventoryMatch?.[1]
       if (!ownerId) return
       if (interaction.user.id !== ownerId) {
         return interaction.reply({ content: "this game panel belongs to someone else", ephemeral: true })
       }
       const displayName = interaction.member?.displayName || interaction.user.username
-      if (statMatch) return interaction.update({ embeds: [gameStatEmbed(interaction.user, displayName)], components: [] })
-      if (inventoryMatch) return interaction.update({ embeds: [gameInventoryEmbed(interaction.user, displayName)], components: [] })
+      if (statMatch) {
+        const target = await client.users.fetch(statMatch[2] || interaction.user.id).catch(() => interaction.user)
+        const targetMember = interaction.guild ? await interaction.guild.members.fetch(target.id).catch(() => null) : null
+        return interaction.update({ embeds: [gameStatEmbed(target, targetMember?.displayName || target.username)], components: [] })
+      }
+      if (inventoryMatch) return interaction.update(gameInventoryReply(interaction.user, displayName))
       if (closeMatch) return interaction.update({ content: "item catalog closed", embeds: [], components: [] })
       await interaction.deferUpdate()
+      if (inventoryPageMatch) {
+        const target = await client.users.fetch(inventoryPageMatch[2]).catch(() => interaction.user)
+        const targetMember = interaction.guild ? await interaction.guild.members.fetch(target.id).catch(() => null) : null
+        return interaction.message.edit(gameInventoryReply(target, targetMember?.displayName || target.username, Number(inventoryPageMatch[3]), interaction.user.id))
+      }
       return interaction.message.edit(itemCatalogReply(interaction.user, Number(pageMatch[2])))
     } catch (error) {
       logError("item catalog button", error, { customId: interaction.customId })
@@ -2601,7 +2642,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (commandName === "inventory") {
       const target = interaction.options.getUser("user") || user
       const targetMember = guild ? await guild.members.fetch(target.id).catch(() => null) : null
-      return interaction.editReply({ embeds: [gameInventoryEmbed(target, targetMember?.displayName || target.username)] })
+      return interaction.editReply(gameInventoryReply(target, targetMember?.displayName || target.username, 0, user.id))
     }
 
     if (commandName === "items") {

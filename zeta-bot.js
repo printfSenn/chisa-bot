@@ -723,10 +723,10 @@ function gameStatEmbed(user, displayName) {
   const progress = needed ? Math.min(player.xp / needed, 1) : 1
   const xpBar = progressBar(player.xp, needed)
   const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
-  const inventory = [...Object.entries(player.inventory)
+  const inventoryLines = [...Object.entries(player.inventory)
     .filter(([item, count]) => item !== "loot" && count > 0)
     .map(([item, count]) => `${GAME_ITEMS[item]?.emoji || "📦"} ${GAME_ITEMS[item]?.name || item} x${count}`), ...gameLootInventory(player)]
-    .join(" · ") || "empty"
+  const inventory = fitInventoryField(inventoryLines)
 
   return new EmbedBuilder()
     .setColor(0x7c83fd)
@@ -813,6 +813,23 @@ function gameInventoryEmbed(user, displayName) {
     )
     .setFooter({ text: "Use /items to browse the full catalog" })
     .setTimestamp()
+}
+
+function fitInventoryField(lines, limit = 1024) {
+  const visible = []
+  let length = 0
+  for (const line of lines) {
+    const nextLength = length + line.length + (visible.length ? 1 : 0)
+    if (nextLength > limit) break
+    visible.push(line)
+    length = nextLength
+  }
+  const hidden = lines.length - visible.length
+  if (hidden > 0) {
+    const suffix = `\n…and **${hidden}** more item${hidden === 1 ? "" : "s"}. Use /inventory to see the full list.`
+    return `${visible.join("\n")}${suffix}`.slice(0, limit)
+  }
+  return visible.join("\n") || "empty"
 }
 
 function gameActionReply(user, action, result) {

@@ -101,6 +101,11 @@ The included `Procfile` uses the same worker command for platforms that support 
 | --- | --- |
 | `zeta-bot.js` | Active Discord bot and command handlers |
 | `bot.js` | Legacy Chisa/Groq prototype |
+| `lib/game-config.js` | Centralized game limits, items, cooldowns, and embed styles |
+| `lib/game-helpers.js` | Reusable XP, progress, cooldown, and dice helpers |
+| `lib/game-loot.js` | Loot pools, rarity weighting, and chest rewards |
+| `lib/ai-text.js` | AI response cleanup and kaomoji or emoji rules |
+| `test/` | Automated tests for AI text, game systems, loot, and security scanning |
 | `package.json` | Runtime metadata and start script |
 | `Procfile` | Worker command for compatible hosts |
 | `.env.example` | Safe configuration template |

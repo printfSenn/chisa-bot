@@ -8,6 +8,7 @@ const { Pool } = require("pg")
 const { cleanGameNumber, xpNeeded, progressBar, cooldownText, parseChoices, rollDice } = require("./lib/game-helpers")
 const { sanitizeCuteText } = require("./lib/ai-text")
 const { GAME_LOOT_ITEMS, SECRET_SCAVENGE_CHANCE, pickLoot, pickChestLoot, lootLabel } = require("./lib/game-loot")
+const { GAME_MAX_COINS, GAME_MAX_LEVEL, GAME_MAX_TRANSFER, GAME_ITEMS, GAME_COOLDOWNS, GAME_ACTION_STYLES } = require("./lib/game-config")
 
 const client = new Client({
   intents: [
@@ -168,29 +169,6 @@ const gamePlayers = new Map()
 const GAME_SAVE_FILE = path.join(__dirname, "zeta-game.json")
 const GAME_BACKUP_FILE = `${GAME_SAVE_FILE}.backup`
 const GAME_SAVE_SECRET = process.env.GAME_SAVE_SECRET || process.env.DISCORD_TOKEN_ZETA || ""
-const GAME_MAX_COINS = 1_000_000_000
-const GAME_MAX_LEVEL = 1000
-const GAME_MAX_TRANSFER = 100_000
-const GAME_ITEMS = {
-  potion: { name: "Potion", emoji: "🧪", price: 150, description: "softens your next bad adventure" },
-  charm: { name: "Lucky Charm", emoji: "🍀", price: 500, description: "tiny luck boost for hunts and adventures" },
-  energy: { name: "Energy Drink", emoji: "⚡", price: 100, description: "use it to cut active game cooldowns by 60 seconds" },
-  bait: { name: "Glowing Bait", emoji: "🪱", price: 75, description: "automatically boosts your next fishing catch" },
-  mystery: { name: "Mystery Box", emoji: "📦", price: 180, description: "open it for a random reward" },
-  treasure_chest: { name: "Treasure Chest", emoji: "🧰", price: 750_000, description: "open for high-tier loot and a very lucky cash roll", secret: true },
-  crown: { name: "Royal Flex Crown", emoji: "👑", price: 100_000, description: "purely cosmetic. announces that you have too many coins", cosmetic: true },
-  vault: { name: "Diamond Vault", emoji: "💎", price: 1_000_000, description: "purely cosmetic. an absurd wealth flex", cosmetic: true },
-  zeta_throne: { name: "Zeta Golden Throne", emoji: "🏛️", price: 100_000_000, description: "purely cosmetic. a monument to unreasonable grinding", cosmetic: true }
-}
-const GAME_COOLDOWNS = {
-  daily: 24 * 60 * 60 * 1000,
-  work: 10 * 60 * 1000,
-  hunt: 5 * 60 * 1000,
-  adventure: 20 * 60 * 1000,
-  fish: 3 * 60 * 1000,
-  scavenge: 2 * 60 * 1000,
-  beg: 10 * 1000
-}
 
 const ownerHourCounts = new Array(24).fill(0)
 let lastOwnerHourTeased = -1
@@ -783,17 +761,6 @@ function gameInventory(user, displayName) {
   const { regularItems, flexItems, lootItems } = gameInventorySections(player)
   const allItems = [...regularItems, ...lootItems, ...flexItems]
   return `**${displayName}'s inventory**\n${allItems.length ? allItems.join("\n") : "empty. visit the shop if you want shiny problems"}`
-}
-
-const GAME_ACTION_STYLES = {
-  daily: { title: "Daily reward", emoji: "🎁", color: 0xf2c94c },
-  work: { title: "Work complete", emoji: "🛠️", color: 0x4f8cff },
-  hunt: { title: "Hunt results", emoji: "🏹", color: 0xe67e22 },
-  adventure: { title: "Adventure results", emoji: "🗺️", color: 0x9b59b6 },
-  fish: { title: "Fishing results", emoji: "🎣", color: 0x3498db },
-  scavenge: { title: "Scavenge results", emoji: "🔎", color: 0x2ecc71 },
-  beg: { title: "Begging results", emoji: "🥺", color: 0xf48fb1 },
-  slots: { title: "Slot results", emoji: "🎰", color: 0xe74c3c }
 }
 
 function gameActionButtons(userId) {

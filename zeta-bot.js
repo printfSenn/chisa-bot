@@ -717,18 +717,18 @@ function gameStatEmbed(user, displayName) {
   const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
   const { regularItems, flexItems, lootItems } = gameInventorySections(player)
   const inventory = fitInventoryField([...regularItems, ...lootItems])
+  const flexSection = flexItems.length ? `\n\n## ✨ Flex items\n${flexItems.join("\n")}` : ""
+  const description = `## Level ${player.level}\n**${player.xp} / ${needed} XP** to the next level\n\`${xpBar}\` **${Math.floor(progress * 100)}%**\n\n## 🎒 Inventory\n${inventory}${flexSection}`
 
   return new EmbedBuilder()
     .setColor(0x7c83fd)
     .setAuthor({ name: `${displayName}'s Zeta stats`, iconURL: avatar })
     .setThumbnail(avatar)
-    .setDescription(`## Level ${player.level}\n**${player.xp} / ${needed} XP** to the next level\n\`${xpBar}\` **${Math.floor(progress * 100)}%**`)
+    .setDescription(description)
     .addFields(
       { name: "💰 Economy", value: `🪙 **${player.coins.toLocaleString()}** coins\n🏆 **${player.wins}** wins`, inline: true },
       { name: "📊 Activity", value: `🛠️ ${player.works} work\n🏹 ${player.hunts} hunts\n🗺️ ${player.adventures} adventures`, inline: true },
-      { name: "🎮 More stats", value: `🎣 ${player.fish} fish\n🔎 ${player.scavenges} scavenge\n🎰 ${player.slots} slots\n🥺 ${player.begs} begs\n📅 ${player.dailies} daily\n🏆 ${player.adventureWins} adventure wins`, inline: true },
-      { name: "## 🎒 Inventory", value: inventory, inline: false },
-      ...(flexItems.length ? [{ name: "## ✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
+      { name: "🎮 More stats", value: `🎣 ${player.fish} fish\n🔎 ${player.scavenges} scavenge\n🎰 ${player.slots} slots\n🥺 ${player.begs} begs\n📅 ${player.dailies} daily\n🏆 ${player.adventureWins} adventure wins`, inline: true }
     )
     .setFooter({ text: "Use /games to see all game modes" })
     .setTimestamp()
@@ -779,16 +779,17 @@ function gameInventoryEmbed(user, displayName, page = 0) {
   const currentPage = Math.min(Math.max(Number(page) || 0, 0), totalPages - 1)
   const visibleItems = inventoryItems.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
   const avatar = user.displayAvatarURL({ extension: "png", size: 256 })
+  const visibleText = visibleItems.length ? visibleItems.join("\n") : "empty. visit the shop if you want shiny problems"
+  const flexSection = flexItems.length ? `\n\n## ✨ Flex items\n${flexItems.join("\n")}` : ""
   const embed = new EmbedBuilder()
     .setColor(0x7c83fd)
     .setAuthor({ name: `${displayName}'s inventory`, iconURL: avatar })
     .setThumbnail(avatar)
-    .setDescription(`## Inventory\npage **${currentPage + 1}/${totalPages}**\n${visibleItems.length ? visibleItems.join("\n") : "empty. visit the shop if you want shiny problems"}`)
+    .setDescription(`## Inventory\npage **${currentPage + 1}/${totalPages}**\n\n${visibleText}${flexSection}`)
     .addFields(
       { name: "Coins", value: `🪙 **${player.coins.toLocaleString()}**`, inline: true },
       { name: "Level", value: `**${player.level}** · ${player.xp} XP`, inline: true },
-      { name: "Items", value: `**${inventoryItems.length + flexItems.length}** types owned`, inline: true },
-      ...(flexItems.length ? [{ name: "## ✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
+      { name: "Items", value: `**${inventoryItems.length + flexItems.length}** types owned`, inline: true }
     )
     .setFooter({ text: "Use /items to browse the full catalog" })
     .setTimestamp()

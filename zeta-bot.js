@@ -1618,6 +1618,11 @@ async function reply(channelId, msg, user, userId, guildId) {
     return { text: fallbacks[Math.floor(Math.random() * fallbacks.length)], emoji: null }
   }
 
+  if (/^\[\s*NO RESPONSE\s*\]$/i.test(String(text).trim())) {
+    console.log(`[AI] response requested silence owner=${isOwner} history=${h.length}`)
+    return { text: null, emoji: null, silent: true }
+  }
+
   console.log(`[AI] response owner=${isOwner} chars=${String(text).length} silent=${String(text).trim().length === 0}`)
 
   const memoryMatches = text.match(/\[REMEMBER:\s*.+?\]/gi)
@@ -2348,6 +2353,7 @@ Answer: [letter only, e.g. C]`
   await msg.channel.sendTyping()
   const result = await reply(msg.channel.id, raw || "...", msg.author.username, msg.author.id, msg.guild?.id)
   const { text, emoji } = typeof result === "object" ? result : { text: result, emoji: null }
+  if (result?.silent) return
   if (mentioned) await sendLongText(msg, text, "reply")
   else await sendLongText(msg.channel, text)
   if (emoji) { try { await msg.react(emoji) } catch (e) { } }

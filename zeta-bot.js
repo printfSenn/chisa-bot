@@ -749,8 +749,8 @@ function gameStatEmbed(user, displayName) {
       { name: "💰 Economy", value: `🪙 **${player.coins.toLocaleString()}** coins\n🏆 **${player.wins}** wins`, inline: true },
       { name: "📊 Activity", value: `🛠️ ${player.works} work\n🏹 ${player.hunts} hunts\n🗺️ ${player.adventures} adventures`, inline: true },
       { name: "🎮 More stats", value: `🎣 ${player.fish} fish\n🔎 ${player.scavenges} scavenge\n🎰 ${player.slots} slots\n🥺 ${player.begs} begs\n📅 ${player.dailies} daily\n🏆 ${player.adventureWins} adventure wins`, inline: true },
-      { name: "🎒 Inventory", value: inventory, inline: false },
-      ...(flexItems.length ? [{ name: "✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
+      { name: "## 🎒 Inventory", value: inventory, inline: false },
+      ...(flexItems.length ? [{ name: "## ✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
     )
     .setFooter({ text: "Use /games to see all game modes" })
     .setTimestamp()
@@ -816,12 +816,12 @@ function gameInventoryEmbed(user, displayName, page = 0) {
     .setColor(0x7c83fd)
     .setAuthor({ name: `${displayName}'s inventory`, iconURL: avatar })
     .setThumbnail(avatar)
-    .setDescription(`**Inventory** · page **${currentPage + 1}/${totalPages}**\n${visibleItems.length ? visibleItems.join("\n") : "empty. visit the shop if you want shiny problems"}`)
+    .setDescription(`## Inventory\npage **${currentPage + 1}/${totalPages}**\n${visibleItems.length ? visibleItems.join("\n") : "empty. visit the shop if you want shiny problems"}`)
     .addFields(
       { name: "Coins", value: `🪙 **${player.coins.toLocaleString()}**`, inline: true },
       { name: "Level", value: `**${player.level}** · ${player.xp} XP`, inline: true },
       { name: "Items", value: `**${inventoryItems.length + flexItems.length}** types owned`, inline: true },
-      ...(flexItems.length ? [{ name: "✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
+      ...(flexItems.length ? [{ name: "## ✨ Flex items", value: flexItems.join("\n"), inline: false }] : [])
     )
     .setFooter({ text: "Use /items to browse the full catalog" })
     .setTimestamp()
